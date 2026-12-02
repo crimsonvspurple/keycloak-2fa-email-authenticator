@@ -248,8 +248,40 @@
     <#-- Paste of a full code still submits on its own. Continue, Enter, and that timer share one lock. -->
     <#outputformat "JavaScript">
     import { bindOtpSubmit } from "${url.resourcesPath}/js/otpSubmit.js?v=${(properties.dsVersion)!'dev'}";
-    bindOtpSubmit(document);
+    if (bindOtpSubmit(document)) document.documentElement.setAttribute("data-otp-bound", "");
     </#outputformat>
+  </script>
+  <script>
+    <#-- If otpSubmit.js fails to load, or modules are unsupported, still draw the typed digits. Continue posts the code. -->
+    (function () {
+      function fallback() {
+        if (document.documentElement.hasAttribute("data-otp-bound")) return;
+        var input = document.getElementById("code");
+        if (!input || !input.classList.contains("otp-input")) return;
+        var root = input.parentNode;
+        var cells = root.querySelectorAll(".otp-cell");
+        function paint() {
+          var code = String(input.value || "").replace(/\D/g, "").slice(0, 6);
+          if (input.value !== code) input.value = code;
+          var active = code.length < 6 ? code.length : -1;
+          for (var i = 0; i < cells.length; i++) {
+            var digit = cells[i].querySelector(".otp-digit");
+            if (digit) digit.textContent = code.charAt(i);
+            cells[i].classList.toggle("filled", i < code.length);
+            cells[i].classList.toggle("active", i === active);
+          }
+        }
+        input.addEventListener("input", paint);
+        input.addEventListener("change", paint);
+        input.addEventListener("focus", function () { root.classList.add("is-focus"); paint(); });
+        input.addEventListener("blur", function () { root.classList.remove("is-focus"); });
+        if (document.activeElement === input) root.classList.add("is-focus");
+        paint();
+      }
+      <#-- Module scripts run, or fail, before the load event. -->
+      if (document.readyState === "complete") fallback();
+      else window.addEventListener("load", fallback);
+    })();
   </script>
   </#if>
   <script>

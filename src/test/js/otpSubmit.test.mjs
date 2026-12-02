@@ -43,6 +43,22 @@ function createPage(options = {}) {
     const windowListeners = {};
     const storage = options.storage || memoryStorage();
 
+    function dispatchSubmit(submitter) {
+        const event = {
+            defaultPrevented: false,
+            submitter: submitter || null,
+            stopped: false,
+            preventDefault() { this.defaultPrevented = true; },
+            stopImmediatePropagation() { this.stopped = true; }
+        };
+        for (const fn of formListeners.slice()) {
+            fn(event);
+            if (event.stopped) break;
+        }
+        if (!event.defaultPrevented) submits.push(submitter || null);
+        return event;
+    }
+
     function listen(map, type, fn) {
         if (!map[type]) map[type] = [];
         map[type].push(fn);
@@ -53,7 +69,8 @@ function createPage(options = {}) {
         disabled: false,
         click() {
             if (this.disabled) return;
-            form.requestSubmit(this);
+            if (typeof form.requestSubmit === "function") form.requestSubmit(this);
+            else dispatchSubmit(this);
         }
     };
     const resend = { name: "resend", disabled: options.resendDisabled !== false };
@@ -146,21 +163,7 @@ function createPage(options = {}) {
         flushWatch() {
             for (const task of intervals) if (!task.cancelled) task.fn();
         },
-        emit(submitter) {
-            const event = {
-                defaultPrevented: false,
-                submitter: submitter || null,
-                stopped: false,
-                preventDefault() { this.defaultPrevented = true; },
-                stopImmediatePropagation() { this.stopped = true; }
-            };
-            for (const fn of formListeners.slice()) {
-                fn(event);
-                if (event.stopped) break;
-            }
-            if (!event.defaultPrevented) submits.push(submitter || null);
-            return event;
-        },
+        emit: dispatchSubmit,
         bind(extra = {}) {
             return bindOtpSubmit(doc, {
                 window: win,
@@ -396,17 +399,38 @@ test("an engine that rejects a disabled submitter still posts once", () => {
     assert.equal(page.submits.length, 1);
 });
 
-test("without requestSubmit the fallback posts once and blocks the next submit", () => {
+test("without requestSubmit the fallback clicks Continue, posts once and blocks the next submit", () => {
     const page = createPage({ requestSubmit: false });
     page.bind();
     page.paste("123456");
     page.flush();
-    assert.deepEqual(page.submits, ["submit()"]);
+    assert.deepEqual(page.submits, [page.button]);
     assert.equal(page.button.disabled, true);
 
     const again = page.emit(page.button);
     assert.equal(again.defaultPrevented, true);
-    assert.deepEqual(page.submits, ["submit()"]);
+    assert.deepEqual(page.submits, [page.button]);
+});
+
+test("without requestSubmit Turnstile still sees the auto-submit", () => {
+    const page = createPage({ requestSubmit: false });
+    let token = "";
+    let held = 0;
+    page.form.addEventListener("submit", (event) => {
+        if (token) return;
+        event.preventDefault();
+        held += 1;
+    });
+    page.bind();
+    page.paste("123456");
+    page.flush();
+    assert.equal(held, 1);
+    assert.equal(page.submits.length, 0);
+    assert.equal(page.button.disabled, false);
+
+    token = "ok";
+    page.button.click();
+    assert.deepEqual(page.submits, [page.button]);
 });
 
 test("after Back to a posted form, resend and restart still post", () => {
@@ -502,6 +526,8 @@ test("the theme script is the only auto-submit and every code page uses it", () 
     const css = readFileSync(`${root}/themes/ds/login/resources/css/ds.css`, "utf8");
     assert.match(template, /import \{ bindOtpSubmit \} from "\$\{url\.resourcesPath\}\/js\/otpSubmit\.js\?v=/);
     assert.match(template, /bindOtpSubmit\(document\)/);
+    assert.match(template, /data-otp-bound/);
+    assert.match(template, /function fallback\(\)/);
     assert.doesNotMatch(template, /requestSubmit/);
     assert.doesNotMatch(template, /var sent/);
     assert.match(script, /form\.addEventListener\("submit"/);

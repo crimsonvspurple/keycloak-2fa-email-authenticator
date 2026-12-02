@@ -153,6 +153,12 @@ export function bindOtpSubmit(doc, options) {
                 } else {
                     form.requestSubmit();
                 }
+            } else if (submitter) {
+                // No requestSubmit (Safari before 16). A click fires the submit
+                // event, so Turnstile and this lock still see the post;
+                // form.submit() would skip them both.
+                submitter.disabled = false;
+                submitter.click();
             } else {
                 hold();
                 start(true);
