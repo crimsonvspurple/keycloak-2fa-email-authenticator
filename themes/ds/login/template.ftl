@@ -243,92 +243,15 @@
       });
     })();
   </script>
-  <script>
-    (function () {
-      var input = document.getElementById("code");
-      if (!input || !input.classList.contains("otp-input")) return;
-      var root = input.closest(".otp");
-      var cells = root ? root.querySelectorAll(".otp-cell") : [];
-      var form = input.form;
-      var submitter = form ? form.querySelector("button.primary[type='submit']") : null;
-      var sent = false;
-      function digits(value) {
-        return String(value || "").replace(/\D/g, "").slice(0, 6);
-      }
-      function paint(code) {
-        var active = code.length < 6 ? code.length : -1;
-        for (var i = 0; i < cells.length; i++) {
-          var digit = cells[i].querySelector(".otp-digit");
-          if (digit) digit.textContent = code.charAt(i) || "";
-          cells[i].classList.toggle("filled", i < code.length);
-          cells[i].classList.toggle("active", i === active);
-        }
-      }
-      function finish() {
-        if (sent || !form) return;
-        sent = true;
-        window.setTimeout(function () {
-          if (digits(input.value).length !== 6) {
-            sent = false;
-            return;
-          }
-          try {
-            if (submitter && form.requestSubmit) form.requestSubmit(submitter);
-            else form.submit();
-          } catch (e) {
-            sent = false;
-          }
-        }, 0);
-      }
-      function apply(raw) {
-        var code = digits(raw);
-        if (input.value !== code) input.value = code;
-        paint(code);
-        if (code.length === 6) finish();
-        else sent = false;
-      }
-      input.addEventListener("input", function () { apply(input.value); });
-      input.addEventListener("change", function () { apply(input.value); });
-      input.addEventListener("paste", function (event) {
-        var text = event.clipboardData && event.clipboardData.getData("text");
-        if (text == null) return;
-        event.preventDefault();
-        apply(text);
-      });
-      var watch = 0;
-      function arm() {
-        if (watch) return;
-        var last = digits(input.value);
-        var tries = 0;
-        watch = window.setInterval(function () {
-          tries += 1;
-          var code = digits(input.value);
-          if (code !== last) {
-            last = code;
-            apply(code);
-          }
-          if (sent || tries > 40) {
-            window.clearInterval(watch);
-            watch = 0;
-          }
-        }, 100);
-      }
-      input.addEventListener("focus", function () {
-        if (root) root.classList.add("is-focus");
-        paint(digits(input.value));
-        arm();
-      });
-      input.addEventListener("blur", function () {
-        if (root) root.classList.remove("is-focus");
-        if (watch) {
-          window.clearInterval(watch);
-          watch = 0;
-        }
-      });
-      apply(input.value);
-      if (document.activeElement === input) arm();
-    })();
+  <#if url??>
+  <script type="module">
+    <#-- Paste of a full code still submits on its own. Continue, Enter, and that timer share one lock. -->
+    <#outputformat "JavaScript">
+    import { bindOtpSubmit } from "${url.resourcesPath}/js/otpSubmit.js?v=${(properties.dsVersion)!'dev'}";
+    bindOtpSubmit(document);
+    </#outputformat>
   </script>
+  </#if>
   <script>
     (function () {
       var button = document.getElementById("resend-code");

@@ -23,5 +23,7 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
         cache: maven
+    - name: Test login theme scripts
+      run: node --test src/test/js/*.test.mjs
     - name: Build with Maven
       run: mvn -B package --file pom.xml
