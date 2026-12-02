@@ -47,7 +47,7 @@
                 </svg>
                 <span class="social-label">Passkey</span>
             </span>
-            <span class="passkey-hint">No passkey yet? Sign in, then turn on Create a passkey.</span>
+            <span class="passkey-hint">No passkey? Sign in first.</span>
         </a>
     </#if>
 </#macro>

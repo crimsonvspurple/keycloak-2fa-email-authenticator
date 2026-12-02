@@ -233,7 +233,9 @@ button.back-link {
 
 /* Two equal columns. Last-used spans the row above the others.
    Passkey spans the row under them. A single social IdP uses the full row.
-   An odd remainder stays in the first cell. */
+   An odd remainder stays in the first cell.
+   Every social button, including last-used and that remainder, keeps the
+   icon at the same left padding so a column of icons shares one x. */
 .social {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -264,25 +266,17 @@ button.back-link {
   position: relative;
   min-width: 0;
   margin-top: 0;
-  /* Equal side columns keep the icon column on one vertical line,
-     just left of a shared label column. Full-width rows use this.
-     Half-width cells switch to a centered row below. */
-  display: grid;
-  grid-template-columns: 1fr 18px 6.4em 1fr;
-  align-items: center;
-  column-gap: 8px;
-  padding: 0 16px;
   border: 1.5px solid var(--border);
   background: color-mix(in srgb, var(--card) 40%, #fff);
   color: var(--text);
 }
 
-.social a.idp-btn:not(.last-used) {
+.social a.idp-btn {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 8px;
-  padding: 0 8px;
+  padding: 0 10px 0 12px;
 }
 
 .social a.last-used,
@@ -326,16 +320,19 @@ html[data-theme="dark"] .social a {
   white-space: nowrap;
 }
 
-.social a.idp-btn:not(.last-used) .social-mark,
+.social a.idp-btn .social-mark,
 .social a.passkey-btn .social-mark {
   grid-column: auto;
-  flex: none;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
 }
 
-.social a.idp-btn:not(.last-used) .social-label,
+.social a.idp-btn .social-label,
 .social a.passkey-btn .social-label {
   grid-column: auto;
   justify-self: auto;
+  flex: 1 1 auto;
   text-align: left;
 }
 
@@ -358,17 +355,22 @@ html[data-theme="dark"] .social a {
   max-width: 100%;
 }
 
+.passkey-btn .social-label {
+  flex: 0 1 auto;
+  font-size: 16px;
+}
+
 .passkey-hint {
   display: block;
-  max-width: 36em;
+  max-width: 100%;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: 11px;
+  font-weight: 500;
   letter-spacing: 0;
-  line-height: 1.35;
+  line-height: 1.2;
   text-align: center;
   text-transform: none;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .last-used-tag {
