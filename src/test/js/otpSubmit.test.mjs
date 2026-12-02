@@ -120,10 +120,14 @@ function createPage(options = {}) {
         defaultView: win
     };
 
-    function flush() {
-        const batch = tasks.splice(0, tasks.length);
+    // Runs the zero-delay timers (the auto-submit). flushLate also runs the
+    // delayed ones, such as the lock release.
+    function run(late) {
+        const batch = tasks.filter((task) => late || !task.delay);
+        for (const task of batch) tasks.splice(tasks.indexOf(task), 1);
         for (const task of batch) if (!task.cancelled) task.fn();
     }
+    const flush = () => run(false);
 
     return {
         doc,
@@ -138,6 +142,7 @@ function createPage(options = {}) {
         storage,
         win,
         flush,
+        flushLate() { run(true); },
         flushWatch() {
             for (const task of intervals) if (!task.cancelled) task.fn();
         },
@@ -159,9 +164,9 @@ function createPage(options = {}) {
         bind(extra = {}) {
             return bindOtpSubmit(doc, {
                 window: win,
-                setTimeout(fn) {
+                setTimeout(fn, delay) {
                     const id = nextId++;
-                    tasks.push({ id, fn, cancelled: false });
+                    tasks.push({ id, fn, delay: delay || 0, cancelled: false });
                     return id;
                 },
                 clearTimeout(id) {
@@ -402,6 +407,81 @@ test("without requestSubmit the fallback posts once and blocks the next submit",
     const again = page.emit(page.button);
     assert.equal(again.defaultPrevented, true);
     assert.deepEqual(page.submits, ["submit()"]);
+});
+
+test("after Back to a posted form, resend and restart still post", () => {
+    const storage = memoryStorage();
+    storage.setItem("ds-otp-submitted:" + ACTION, "1");
+    const resendPage = createPage({ storage, value: "123456", navigation: "back_forward" });
+    resendPage.bind();
+    resendPage.button.click();
+    assert.equal(resendPage.submits.length, 0);
+    resendPage.form.requestSubmit(resendPage.resend);
+    assert.deepEqual(resendPage.submits, [resendPage.resend]);
+
+    const restartPage = createPage({ storage, navigation: "back_forward" });
+    restartPage.bind();
+    restartPage.win.dispatch("pageshow", { persisted: true });
+    restartPage.form.requestSubmit(restartPage.restart);
+    assert.deepEqual(restartPage.submits, [restartPage.restart]);
+});
+
+test("resend and restart do not lock or remember the code form", () => {
+    const storage = memoryStorage();
+    const page = createPage({ storage });
+    page.bind();
+    page.form.requestSubmit(page.resend);
+    assert.deepEqual(page.submits, [page.resend]);
+    assert.equal(page.button.disabled, false);
+    assert.equal(storage.getItem("ds-otp-submitted:" + ACTION), null);
+
+    page.form.requestSubmit(page.restart);
+    assert.equal(page.submits.length, 1, "a second post while one is in flight is dropped");
+
+    const back = createPage({ storage, value: "123456", navigation: "back_forward" });
+    back.bind();
+    back.flush();
+    assert.deepEqual(back.submits, [back.button], "the code was never posted, so it auto-submits");
+});
+
+test("a post that never leaves the page releases the lock after a while", () => {
+    const page = createPage();
+    page.bind();
+    page.paste("123456");
+    page.flush();
+    assert.equal(page.submits.length, 1);
+    page.button.click();
+    page.form.requestSubmit(page.resend);
+    assert.equal(page.submits.length, 1);
+
+    page.flushLate();
+    assert.equal(page.button.disabled, false);
+    page.button.click();
+    assert.equal(page.submits.length, 2);
+});
+
+test("a stalled resend releases the in-flight guard", () => {
+    const page = createPage();
+    page.bind();
+    page.form.requestSubmit(page.resend);
+    page.form.requestSubmit(page.restart);
+    assert.equal(page.submits.length, 1);
+    page.flushLate();
+    page.form.requestSubmit(page.restart);
+    assert.deepEqual(page.submits, [page.resend, page.restart]);
+});
+
+test("a lock restored by Back is not released by the timer", () => {
+    const storage = memoryStorage();
+    storage.setItem("ds-otp-submitted:" + ACTION, "1");
+    const page = createPage({ storage, navigation: "back_forward" });
+    page.bind();
+    page.form.requestSubmit(page.resend);
+    page.flushLate();
+    assert.equal(page.button.disabled, true);
+    page.button.disabled = false;
+    page.form.requestSubmit(page.button);
+    assert.equal(page.submits.length, 1);
 });
 
 test("pages without the code field are left alone", () => {
