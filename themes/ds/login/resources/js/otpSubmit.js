@@ -14,6 +14,13 @@
 // A completed post is remembered for this form action. Back-forward, including
 // a page restored from the back-forward cache, keeps Continue disabled so the
 // same form cannot be posted again.
+//
+// The lock covers code posts only: Continue, Enter, and the timer. "Email me a
+// new code" and "Use a different email" never take it and are never blocked by
+// it. While any post from this page is in flight, every further submit is
+// dropped. If no new page arrives (the user stopped the load, or the network
+// failed) that in-flight guard, and a code lock this page took, are released
+// after a while so the form can be used again.
 
 export function bindOtpSubmit(doc, options) {
     const input = doc && typeof doc.getElementById === "function" ? doc.getElementById("code") : null;
@@ -40,6 +47,9 @@ export function bindOtpSubmit(doc, options) {
     let timer = 0;
     let pending = false;
     let watch = 0;
+    let busy = false;
+    let lockedHere = false;
+    let release = 0;
 
     function digits(value) {
         return String(value || "").replace(/\D/g, "").slice(0, 6);
@@ -84,6 +94,32 @@ export function bindOtpSubmit(doc, options) {
         remember();
     }
 
+    function isCode(by) {
+        return !by || by === submitter || by.name === "login";
+    }
+
+    function start(code) {
+        busy = true;
+        if (code) lockedHere = true;
+        if (release) clearTimer(release);
+        release = setTimer(unlock, RELEASE_MS);
+    }
+
+    function settle() {
+        busy = false;
+        if (release) clearTimer(release);
+        release = 0;
+    }
+
+    function unlock() {
+        release = 0;
+        busy = false;
+        if (!lockedHere) return;
+        lockedHere = false;
+        held = false;
+        if (submitter) submitter.disabled = false;
+    }
+
     function schedule() {
         if (held || pending) return;
         pending = true;
@@ -100,7 +136,7 @@ export function bindOtpSubmit(doc, options) {
     }
 
     function post() {
-        if (held) return;
+        if (held || busy) return;
         if (submitter) submitter.disabled = true;
         try {
             if (typeof form.requestSubmit === "function") {
@@ -119,6 +155,7 @@ export function bindOtpSubmit(doc, options) {
                 }
             } else {
                 hold();
+                start(true);
                 form.submit();
             }
         } catch (error) {
@@ -138,7 +175,8 @@ export function bindOtpSubmit(doc, options) {
     }
 
     form.addEventListener("submit", function (event) {
-        if (held) {
+        const code = isCode(event.submitter);
+        if (busy || (held && code)) {
             event.preventDefault();
             if (typeof event.stopImmediatePropagation === "function") event.stopImmediatePropagation();
             return;
@@ -148,10 +186,12 @@ export function bindOtpSubmit(doc, options) {
             // Continue when it is ready. That click has to work, and the
             // queued auto-submit must not also post.
             cancel();
-            if (submitter) submitter.disabled = false;
+            if (submitter && !held) submitter.disabled = false;
             return;
         }
-        hold();
+        if (code) hold();
+        else cancel();
+        start(code);
     });
 
     input.addEventListener("input", function () { apply(input.value); });
@@ -197,6 +237,9 @@ export function bindOtpSubmit(doc, options) {
     if (win && typeof win.addEventListener === "function") {
         win.addEventListener("pageshow", function (event) {
             if (!event || !event.persisted) return;
+            // A restored page did navigate, so nothing is in flight now.
+            settle();
+            lockedHere = false;
             if (!(held || remembered())) return;
             hold();
         });
@@ -210,6 +253,8 @@ export function bindOtpSubmit(doc, options) {
     if (doc.activeElement === input) arm();
     return true;
 }
+
+const RELEASE_MS = 15000;
 
 function navigationType(performance) {
     try {
