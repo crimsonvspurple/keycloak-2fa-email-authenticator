@@ -68,8 +68,9 @@ public class DsResetCodeAuthenticator implements Authenticator {
         boolean sent = DsAuthCodes.send(
                 context,
                 "password-reset",
-                "Your DobberSports password code",
-                "Use this code to set a password on your DobberSports account. If you did not ask for it, you can ignore this message.");
+                "Your " + DsAuthCodes.ACCOUNT_NAME + " password code",
+                "Use this code to set a password on your " + DsAuthCodes.ACCOUNT_NAME
+                        + ". If you did not ask for it, you can ignore this message.");
         context.challenge(form(context, sent ? null : "The code could not be sent. Try again in a moment."));
     }
 

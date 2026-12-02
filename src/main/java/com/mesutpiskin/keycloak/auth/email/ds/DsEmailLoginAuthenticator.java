@@ -287,16 +287,21 @@ public class DsEmailLoginAuthenticator implements Authenticator {
         }
     }
 
+    static String signInSubject() {
+        return "Your " + DsAuthCodes.ACCOUNT_NAME + " sign-in code";
+    }
+
+    static String signInIntro() {
+        return "Use this code to sign in to your " + DsAuthCodes.ACCOUNT_NAME
+                + " (formerly a Goalie Post or Dobbernomics account). If you did not ask for it, you can ignore this message.";
+    }
+
     private void sendCode(AuthenticationFlowContext context) {
         if (context.getUser() == null) {
             restart(context);
             return;
         }
-        boolean sent = DsAuthCodes.send(
-                context,
-                "login-code",
-                "Your DobberSports sign-in code",
-                "Use this code to sign in to DobberSports. If you did not ask for it, you can ignore this message.");
+        boolean sent = DsAuthCodes.send(context, "login-code", signInSubject(), signInIntro());
         if (!sent) {
             context.getAuthenticationSession().setAuthNote(STEP, "credential");
             context.challenge(credentialForm(context, "The code could not be sent. Try again in a moment."));

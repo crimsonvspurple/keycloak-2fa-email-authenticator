@@ -4,7 +4,7 @@
   <#if section = "header">
     Set a password
   <#elseif section = "summary">
-    <p class="sub">Choose a password for this DobberSports account.</p>
+    <p class="sub">Choose a password for this Dobber Account.</p>
   <#elseif section = "form">
     <form class="stack" id="kc-passwd-update-form" action="${url.loginAction}" method="post">
       <div class="field">
