@@ -620,6 +620,13 @@ input[type="text"]:not(.otp-input) {
 
 .primary:hover { background: var(--primary-hover); }
 
+.primary:disabled,
+.primary:disabled:hover {
+  background: var(--primary);
+  opacity: 0.7;
+  cursor: default;
+}
+
 .secondary {
   margin-top: 10px;
   border: 1.5px solid var(--border);
