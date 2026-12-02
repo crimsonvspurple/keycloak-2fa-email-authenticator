@@ -14,13 +14,13 @@
   <#if section = "header">
     Sign in<#if productName()?has_content> to ${productName()}</#if>
   <#elseif section = "summary">
-    <p class="sub">Use your DobberSports account.</p>
+    <p class="sub">Use your Dobber Account (formerly a Goalie Post or Dobbernomics account).</p>
   <#elseif section = "socialProviders">
     <#if (social.providers)?? && social.providers?has_content>
       <p class="continue-with">Continue with</p>
       <div class="social">
         <#list social.providers as p>
-          <a class="social-btn" id="social-${p.alias}" data-alias="${p.alias}" href="${p.loginUrl}">
+          <a class="social-btn idp-btn" id="social-${p.alias}" data-alias="${p.alias}" href="${p.loginUrl}">
             <#if p.alias == "google">
               <img class="social-mark" src="${url.resourcesPath}/img/google.svg?v=${properties.dsVersion}" alt="" width="18" height="18">
             <#elseif p.alias == "x">
@@ -71,7 +71,7 @@
         </#if>
         <button class="primary pw-submit" id="kc-login" name="login" type="submit">Sign in</button>
         <#if realm?? && realm.registrationAllowed && url?? && url.registrationUrl?has_content>
-          <p class="register-note">New to DobberSports? <a href="${url.registrationUrl}">Create an account</a>. A new Google email creates one too.</p>
+          <p class="register-note">New to Dobber Account? <a href="${url.registrationUrl}">Create an account</a>. A new Google email creates one too.</p>
         </#if>
         <#if realm?? && realm.resetPasswordAllowed>
           <a class="micro-link pw-forgot" href="${url.loginResetCredentialsUrl}">Forgot password</a>
@@ -92,10 +92,16 @@
           });
         }
 
+        // Keycloak's login model has GUI order, not the IdP this browser last used.
+        // This alias is stored only after a social button on this page is chosen.
+        // Passkey is not a social IdP. An alias that is not on the page is ignored.
         var KEY = "ds-last-idp";
         var MAX_AGE = 60 * 60 * 24 * 400;
         function valid(value) {
           return value === "password" || /^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$/.test(value);
+        }
+        function socialAlias(value) {
+          return valid(value) && value !== "password" && value !== "passkey";
         }
         function readCookie() {
           var parts = document.cookie ? document.cookie.split("; ") : [];
@@ -132,7 +138,7 @@
         var social = document.querySelector(".social");
         var email = document.getElementById("username");
         var focusedLast = false;
-        if (social && current && current !== "password") {
+        if (social && socialAlias(current)) {
           var last = document.getElementById("social-" + current);
           if (last && social.contains(last)) {
             last.classList.add("last-used");
@@ -148,7 +154,7 @@
         if (!focusedLast && email) email.focus({ preventScroll: true });
         function rememberSocial(event) {
           var alias = aliasOf(event.target);
-          if (valid(alias) && alias !== "password") write(alias);
+          if (socialAlias(alias)) write(alias);
         }
         if (social) {
           social.addEventListener("click", rememberSocial);

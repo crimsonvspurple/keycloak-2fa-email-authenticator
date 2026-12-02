@@ -47,7 +47,7 @@ public final class DsBrokerLink {
     }
 
     public static String mailIntro(String provider) {
-        return provider + " is trying to sign in to DobberSports with this email. "
+        return provider + " is trying to sign in to your " + DsAuthCodes.ACCOUNT_NAME + " with this email. "
                 + "Enter the code to confirm you own the address and finish signing in. "
                 + "If you did not ask for it, you can ignore this message.";
     }

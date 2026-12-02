@@ -40,11 +40,14 @@
            }
            </#outputformat>
         </script>
-        <a id="authenticateWebAuthnButton" class="social-btn" href="#" data-alias="passkey">
-            <svg class="social-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path fill="currentColor" fill-rule="evenodd" d="M12.65 10C11.83 7.67 9.61 6 7 6 3.69 6 1 8.69 1 12s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/>
-            </svg>
-            <span class="social-label">Passkey</span>
+        <a id="authenticateWebAuthnButton" class="social-btn passkey-btn" href="#" data-alias="passkey">
+            <span class="passkey-main">
+                <svg class="social-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="currentColor" fill-rule="evenodd" d="M12.65 10C11.83 7.67 9.61 6 7 6 3.69 6 1 8.69 1 12s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/>
+                </svg>
+                <span class="social-label">Passkey</span>
+            </span>
+            <span class="passkey-hint">No passkey yet? Sign in, then turn on Create a passkey.</span>
         </a>
     </#if>
 </#macro>

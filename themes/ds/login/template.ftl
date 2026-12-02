@@ -142,7 +142,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>${pageTitle} · DobberSports</title>
+  <title>${pageTitle} · Dobber Account</title>
   <script>
     (function () {
       var stored = null;
@@ -179,7 +179,7 @@
   <main class="wrap">
     <section class="card">
       <#if url??>
-      <img class="logo" src="${url.resourcesPath}/img/logo.png?v=${(properties.dsVersion)!'dev'}" alt="DobberSports" width="571" height="90">
+      <img class="logo" src="${url.resourcesPath}/img/logo.png?v=${(properties.dsVersion)!'dev'}" alt="Fantasy Dobber Sports Network" width="571" height="90">
       </#if>
       <h1 class="title"><#nested "header"></h1>
       <#nested "summary">

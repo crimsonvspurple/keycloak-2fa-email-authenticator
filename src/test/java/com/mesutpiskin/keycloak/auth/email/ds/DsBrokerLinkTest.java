@@ -43,6 +43,10 @@ class DsBrokerLinkTest {
         assertTrue(different.contains("different email"));
         assertFalse(missing.contains("Google"));
         assertFalse(different.contains("Google"));
-        assertTrue(DsBrokerLink.mailIntro("Facebook").contains("confirm you own the address"));
+        String intro = DsBrokerLink.mailIntro("Facebook");
+        assertTrue(intro.contains("confirm you own the address"));
+        assertTrue(intro.contains(DsAuthCodes.ACCOUNT_NAME));
+        assertFalse(intro.contains("DobberSports"));
+        assertFalse(intro.contains("Goalie Post"));
     }
 }

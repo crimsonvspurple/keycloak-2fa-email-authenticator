@@ -231,7 +231,15 @@ button.back-link {
   font-weight: 650;
 }
 
-.social { margin-top: 0; }
+/* Two equal columns. Last-used spans the row above the others.
+   Passkey spans the row under them. A single social IdP uses the full row.
+   An odd remainder stays in the first cell. */
+.social {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 0;
+}
 
 .social form { display: none; }
 
@@ -254,8 +262,11 @@ button.back-link {
 
 .social a {
   position: relative;
+  min-width: 0;
+  margin-top: 0;
   /* Equal side columns keep the icon column on one vertical line,
-     just left of a shared label column. */
+     just left of a shared label column. Full-width rows use this.
+     Half-width cells switch to a centered row below. */
   display: grid;
   grid-template-columns: 1fr 18px 6.4em 1fr;
   align-items: center;
@@ -264,6 +275,20 @@ button.back-link {
   border: 1.5px solid var(--border);
   background: color-mix(in srgb, var(--card) 40%, #fff);
   color: var(--text);
+}
+
+.social a.idp-btn:not(.last-used) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.social a.last-used,
+.social a.passkey-btn,
+.social:not(:has(a.idp-btn ~ a.idp-btn)) a.idp-btn {
+  grid-column: 1 / -1;
 }
 
 html[data-theme="dark"] .social a {
@@ -294,8 +319,56 @@ html[data-theme="dark"] .social a {
 .social-label {
   grid-column: 3;
   justify-self: start;
+  min-width: 0;
+  overflow: hidden;
   text-align: left;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.social a.idp-btn:not(.last-used) .social-mark,
+.social a.passkey-btn .social-mark {
+  grid-column: auto;
+  flex: none;
+}
+
+.social a.idp-btn:not(.last-used) .social-label,
+.social a.passkey-btn .social-label {
+  grid-column: auto;
+  justify-self: auto;
+  text-align: left;
+}
+
+.social a.passkey-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 14px;
+  text-align: center;
+}
+
+.passkey-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.passkey-hint {
+  display: block;
+  max-width: 36em;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0;
+  line-height: 1.35;
+  text-align: center;
+  text-transform: none;
+  white-space: normal;
 }
 
 .last-used-tag {
@@ -318,8 +391,6 @@ html[data-theme="dark"] .social a {
   letter-spacing: 0;
   line-height: 1;
 }
-
-.social a:not(:first-of-type) { margin-top: 8px; }
 
 .divider {
   display: flex;
@@ -601,12 +672,6 @@ input[type="text"]:not(.otp-input) {
   margin-top: 14px;
   color: var(--muted);
   font-size: 14px;
-}
-
-.passkey-note {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 13px;
 }
 
 #set-password[hidden] { display: none; }

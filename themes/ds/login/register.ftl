@@ -4,7 +4,7 @@
   <#if section = "header">
     Create your account
   <#elseif section = "summary">
-    <p class="sub">One DobberSports account works on Goaliepost, Dobbernomics, and Geek.</p>
+    <p class="sub">One Dobber Account works on Goaliepost, Dobbernomics, and Geek.</p>
   <#elseif section = "form">
     <form class="stack" id="kc-register-form" action="${url.registrationAction}" method="post">
       <div class="field">

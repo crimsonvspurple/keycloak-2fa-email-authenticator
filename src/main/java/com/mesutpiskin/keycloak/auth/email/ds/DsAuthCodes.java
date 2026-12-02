@@ -23,6 +23,12 @@ import org.keycloak.sessions.AuthenticationSessionModel;
  */
 final class DsAuthCodes {
 
+    /**
+     * Name on code emails and other account copy. Not the WordPress site
+     * (DobberSports) and not one client's former product name.
+     */
+    public static final String ACCOUNT_NAME = "Dobber Account";
+
     static final String CODE_HASH = "ds.code";
     static final String MAGIC_HASH = "ds.magic";
     static final String EXPIRES = "ds.exp";
@@ -184,7 +190,7 @@ final class DsAuthCodes {
                     <tr><td align="center">
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #d7e0ea;border-radius:12px;">
                         <tr><td style="padding:32px;">
-                          <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#64748b;">DobberSports</p>
+                          <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#64748b;">{{brand}}</p>
                           <p style="margin:0 0 24px;font-size:16px;line-height:1.5;">{{intro}}</p>
                           <p style="margin:0 0 8px;font-size:13px;color:#64748b;">Your code</p>
                           <p style="margin:0 0 24px;font-size:32px;letter-spacing:6px;font-weight:700;">{{code}}</p>
@@ -196,7 +202,10 @@ final class DsAuthCodes {
                   </table>
                 </body>
                 </html>
-                """.replace("{{intro}}", escape(intro)).replace("{{code}}", escape(code)).replace("{{link}}", escape(link));
+                """.replace("{{brand}}", escape(ACCOUNT_NAME))
+                .replace("{{intro}}", escape(intro))
+                .replace("{{code}}", escape(code))
+                .replace("{{link}}", escape(link));
         return new Mail(text, html);
     }
 

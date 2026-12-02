@@ -21,7 +21,7 @@ import org.keycloak.models.UserModel;
  */
 public class DsVerifiedEmailLinkAuthenticator extends AbstractIdpAuthenticator {
 
-    private static final String SUBJECT = "Your DobberSports confirmation code";
+    private static final String SUBJECT = "Your " + DsAuthCodes.ACCOUNT_NAME + " confirmation code";
 
     @Override
     protected void authenticateImpl(AuthenticationFlowContext context, SerializedBrokeredIdentityContext serializedCtx, BrokeredIdentityContext brokerContext) {

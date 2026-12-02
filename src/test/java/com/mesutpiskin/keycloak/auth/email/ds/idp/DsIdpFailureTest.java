@@ -268,7 +268,63 @@ class DsIdpFailureTest {
             assertTrue(html.contains(">X</span>"), template);
             assertTrue(html.contains(">LinkedIn</span>"), template);
             assertTrue(html.contains(">Facebook</span>"), template);
+            assertTrue(html.contains("class=\"social-btn idp-btn\""), template);
+            assertFalse(html.contains("class=\"passkey-note\""), template);
         }
+    }
+
+    @Test
+    void passkeyHintSitsInsideThePasskeyControl() throws Exception {
+        Map<String, Object> model = new HashMap<>();
+        model.put("dsStep", "email");
+        model.put("enableWebAuthnConditionalUI", Boolean.TRUE);
+        model.put("isUserIdentified", "false");
+        model.put("challenge", "challenge");
+        model.put("userVerification", "preferred");
+        model.put("rpId", "localhost");
+        model.put("createTimeout", 0);
+        model.put("authenticatorAttachment", "");
+        model.put("client", Map.of(
+                "name", "Geek web",
+                "clientId", "geek-web",
+                "baseUrl", "https://new-geek.dobbersports.com"));
+        model.put("realm", Map.of("resetPasswordAllowed", Boolean.TRUE));
+        model.put("social", Map.of("providers", List.of(
+                provider("google", "Google"),
+                provider("x", "X"),
+                provider("linkedin", "LinkedIn"),
+                provider("facebook", "Facebook"),
+                provider("apple", "Apple"))));
+
+        String html = render("ds-login.ftl", model);
+        assertTrue(html.contains("Sign in to Geek"));
+        assertTrue(html.contains("Dobber Account"));
+        assertFalse(html.contains("DobberSports"));
+        assertFalse(html.contains("class=\"passkey-note\""));
+        int open = html.indexOf("id=\"authenticateWebAuthnButton\"");
+        int close = html.indexOf("</a>", open);
+        assertTrue(open >= 0 && close > open);
+        String button = html.substring(open, close);
+        assertTrue(button.contains("passkey-btn"));
+        assertFalse(button.contains("idp-btn"));
+        assertTrue(button.contains("class=\"passkey-hint\""));
+        assertTrue(button.contains("No passkey yet? Sign in, then turn on Create a passkey."));
+        assertTrue(button.indexOf("Passkey") < button.indexOf("No passkey yet?"));
+        assertEquals(5, count(html, "class=\"social-btn idp-btn\""));
+    }
+
+    private static int count(String html, String needle) {
+        int found = 0;
+        int from = 0;
+        while (from >= 0) {
+            int at = html.indexOf(needle, from);
+            if (at < 0) {
+                return found;
+            }
+            found++;
+            from = at + needle.length();
+        }
+        return found;
     }
 
     private static Map<String, String> provider(String alias, String displayName) {
