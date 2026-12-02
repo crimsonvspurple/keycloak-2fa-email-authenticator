@@ -23,10 +23,10 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
         cache: maven
-    - name: Set up Node 22
+    - name: Set up Node 26
       uses: actions/setup-node@v4
       with:
-        node-version: '22'
+        node-version: '26'
     - name: Test login theme scripts
       run: node --test src/test/js/*.test.mjs
     - name: Build with Maven
