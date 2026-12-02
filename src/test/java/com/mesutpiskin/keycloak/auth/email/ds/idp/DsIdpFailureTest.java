@@ -270,6 +270,46 @@ class DsIdpFailureTest {
             assertTrue(html.contains(">Facebook</span>"), template);
             assertTrue(html.contains("class=\"social-btn idp-btn\""), template);
             assertFalse(html.contains("class=\"passkey-note\""), template);
+            assertTrue(html.indexOf("id=\"social-apple\"") < html.indexOf("id=\"social-google\""), template);
+            assertTrue(html.indexOf("id=\"social-google\"") < html.indexOf("id=\"social-x\""), template);
+            assertTrue(html.indexOf("id=\"social-x\"") < html.indexOf("id=\"social-facebook\""), template);
+            assertTrue(html.indexOf("id=\"social-facebook\"") < html.indexOf("id=\"social-linkedin\""), template);
+        }
+    }
+
+    @Test
+    void socialOrderKeepsUnknownAliasesAfterTheStableList() throws Exception {
+        Map<String, Object> model = new HashMap<>();
+        model.put("dsStep", "email");
+        model.put("social", Map.of("providers", List.of(
+                provider("github", "GitHub"),
+                provider("discord", "Discord"),
+                provider("facebook", "Facebook"),
+                provider("linkedin", "LinkedIn"),
+                provider("twitter", "X"),
+                provider("google", "Google"),
+                provider("apple", "Apple"))));
+
+        for (String template : List.of("login.ftl", "ds-login.ftl")) {
+            String html = render(template, model);
+            int[] at = {
+                    html.indexOf("id=\"social-apple\""),
+                    html.indexOf("id=\"social-google\""),
+                    html.indexOf("id=\"social-twitter\""),
+                    html.indexOf("id=\"social-facebook\""),
+                    html.indexOf("id=\"social-linkedin\""),
+                    html.indexOf("id=\"social-github\""),
+                    html.indexOf("id=\"social-discord\"")
+            };
+            for (int i = 0; i < at.length; i++) {
+                assertTrue(at[i] >= 0, template + " missing index " + i);
+                if (i > 0) {
+                    assertTrue(at[i - 1] < at[i], template + " order " + i);
+                }
+            }
+            int twitter = html.indexOf("id=\"social-twitter\"");
+            int close = html.indexOf("</a>", twitter);
+            assertTrue(html.substring(twitter, close).contains("M18.244 2.25h3.308"), template);
         }
     }
 
@@ -308,8 +348,9 @@ class DsIdpFailureTest {
         assertTrue(button.contains("passkey-btn"));
         assertFalse(button.contains("idp-btn"));
         assertTrue(button.contains("class=\"passkey-hint\""));
-        assertTrue(button.contains("No passkey yet? Sign in, then turn on Create a passkey."));
-        assertTrue(button.indexOf("Passkey") < button.indexOf("No passkey yet?"));
+        assertTrue(button.contains("No passkey? Sign in first."));
+        assertFalse(button.contains("No passkey yet?"));
+        assertTrue(button.indexOf("Passkey") < button.indexOf("No passkey?"));
         assertEquals(5, count(html, "class=\"social-btn idp-btn\""));
     }
 
