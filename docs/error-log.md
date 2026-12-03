@@ -45,6 +45,6 @@ sudo chown 1000:0 /path/on/the-host/ds-keycloak-errors
 sudo chmod 775 /path/on/the-host/ds-keycloak-errors
 ```
 
-The image already appends `conf/ds-error-log.properties` to `/opt/keycloak/conf/keycloak.conf` and creates `/var/log/ds-errors`. No extra environment variable is required. If a Coolify config mount replaces `keycloak.conf`, keep the `quarkus.log.handler.file."ds-errors"` and the two `quarkus.log.category` blocks from that properties file.
+The image copies `conf/ds-error-log.properties` to `/opt/keycloak/conf/quarkus.properties`, gives that file to uid `1000`, and creates `/var/log/ds-errors` (uid `1000`, mode `775`). Keycloak reads raw Quarkus properties from `quarkus.properties`. The same keys in `keycloak.conf` are ignored, so the file was never created when they were appended there. `kc.sh build` persists `quarkus.properties`. No extra environment variable is required. If a Coolify config mount replaces `/opt/keycloak/conf`, keep `quarkus.properties` with the `quarkus.log.handler.file."ds-errors"` handler and the two `quarkus.log.category` blocks from that properties file.
 
 Do not set `KC_LOG=console,file` for this. That turns on Keycloak's root file handler and would mix ordinary errors, including unsanitized upstream bodies, into a log file. Stdout stays on the console handler.
