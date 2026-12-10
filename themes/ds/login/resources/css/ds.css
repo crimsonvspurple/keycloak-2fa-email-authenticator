@@ -293,18 +293,8 @@ html[data-theme="dark"] .social a {
   background: color-mix(in srgb, var(--card) 78%, #fff);
 }
 
-/* The dark rule above does not match Geek light. Light buttons mix the card
-   toward white, which was pink and is invisible on the white card. Geek
-   light uses black buttons with white type. Other sites and Geek dark
-   stay on the shared rules. */
-html[data-site="geek"]:not([data-theme="dark"]) .social a,
-html[data-site="geek"]:not([data-theme="dark"]) .social a.last-used {
-  background: #000;
-  color: #fff;
-}
-
-html[data-site="geek"]:not([data-theme="dark"]) .social a .passkey-hint {
-  color: #fff;
+html[data-site="geek"][data-theme="dark"] .social a {
+  background: color-mix(in srgb, var(--card) 78%, #000);
 }
 
 .social a:hover { border-color: var(--primary); }
