@@ -245,6 +245,7 @@ button.back-link {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   margin-top: 0;
+  container-type: inline-size;
 }
 
 .social form { display: none; }
@@ -342,6 +343,25 @@ html[data-site="geek"][data-theme="dark"] .social a {
   justify-self: auto;
   flex: 1 1 auto;
   text-align: left;
+}
+
+/* The domain is wider than Google, X, or Apple. Tighter type keeps it whole
+   in the shared column. A narrow card gives the button the full row instead,
+   at the same size as the other labels. */
+.social a#social-dobbersports .social-label {
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+
+@container (max-width: 340px) {
+  .social a#social-dobbersports {
+    grid-column: 1 / -1;
+  }
+
+  .social a#social-dobbersports .social-label {
+    font-size: inherit;
+    letter-spacing: 0;
+  }
 }
 
 .social a.passkey-btn {
