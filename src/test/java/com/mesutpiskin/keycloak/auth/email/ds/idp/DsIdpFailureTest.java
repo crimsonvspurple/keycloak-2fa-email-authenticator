@@ -147,6 +147,9 @@ class DsIdpFailureTest {
         assertFalse(DsIdpSnippets.sentence("").contains("Your  account"));
         assertEquals("X", DsIdpSnippets.displayName("x", null));
         assertEquals("Custom", DsIdpSnippets.displayName("x", "Custom"));
+        assertEquals("dobbersports.com", DsIdpSnippets.displayName("dobbersports", null));
+        assertEquals("dobbersports.com", DsIdpSnippets.displayName("dobbersports", "  "));
+        assertEquals("Custom", DsIdpSnippets.displayName("dobbersports", "Custom"));
     }
 
     @Test
@@ -275,6 +278,54 @@ class DsIdpFailureTest {
             assertTrue(html.indexOf("id=\"social-x\"") < html.indexOf("id=\"social-facebook\""), template);
             assertTrue(html.indexOf("id=\"social-facebook\"") < html.indexOf("id=\"social-linkedin\""), template);
         }
+    }
+
+    @Test
+    void dobbersportsButtonUsesAGlobeAndTheDomainName() throws Exception {
+        Map<String, Object> model = new HashMap<>();
+        model.put("dsStep", "email");
+        model.put("social", Map.of("providers", List.of(
+                provider("apple", "Apple"),
+                provider("google", "Google"),
+                provider("x", "X"),
+                provider("dobbersports", "dobbersports.com"))));
+
+        for (String template : List.of("login.ftl", "ds-login.ftl")) {
+            String html = render(template, model);
+            int open = html.indexOf("id=\"social-dobbersports\"");
+            int close = html.indexOf("</a>", open);
+            assertTrue(open >= 0, template);
+            String button = html.substring(open, close);
+            assertTrue(button.contains("data-alias=\"dobbersports\""), template);
+            assertTrue(button.contains("class=\"social-mark\""), template);
+            assertTrue(button.contains("fill=\"currentColor\""), template);
+            assertTrue(button.contains("M12 2a10 10 0"), template);
+            assertTrue(button.contains(">dobbersports.com</span>"), template);
+            assertFalse(button.contains("#ff"), template);
+            assertTrue(html.indexOf("id=\"social-x\"") < open, template);
+            assertTrue(html.indexOf("id=\"social-apple\"") < html.indexOf("id=\"social-google\""), template);
+        }
+
+        Map<String, String> aliasOnly = new HashMap<>();
+        aliasOnly.put("alias", "dobbersports");
+        aliasOnly.put("displayName", "dobbersports");
+        aliasOnly.put("loginUrl", "/broker/dobbersports");
+        aliasOnly.put("providerId", "oidc");
+        model.put("social", Map.of("providers", List.of(aliasOnly)));
+        String html = render("login.ftl", model);
+        assertTrue(html.contains(">dobbersports.com</span>"));
+        assertTrue(html.contains("M12 2a10 10 0"));
+
+        Map<String, String> byProvider = new HashMap<>();
+        byProvider.put("alias", "wp");
+        byProvider.put("displayName", "");
+        byProvider.put("loginUrl", "/broker/wp");
+        byProvider.put("providerId", "dobbersports");
+        model.put("social", Map.of("providers", List.of(byProvider)));
+        html = render("login.ftl", model);
+        assertTrue(html.contains("id=\"social-wp\""));
+        assertTrue(html.contains(">dobbersports.com</span>"));
+        assertTrue(html.contains("M12 2a10 10 0"));
     }
 
     @Test
