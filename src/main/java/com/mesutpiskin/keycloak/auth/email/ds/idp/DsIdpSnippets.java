@@ -202,6 +202,7 @@ public final class DsIdpSnippets {
             case "google" -> "Google";
             case "linkedin", "linkedin-openid-connect" -> "LinkedIn";
             case "apple" -> "Apple";
+            case "dobbersports" -> "dobbersports.com";
             default -> oneLine(alias, 80);
         };
     }
