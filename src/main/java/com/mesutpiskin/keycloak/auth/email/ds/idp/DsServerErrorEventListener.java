@@ -4,15 +4,23 @@ import org.keycloak.events.Event;
 import org.keycloak.events.EventListenerProvider;
 import org.keycloak.events.admin.AdminEvent;
 
+import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginStats;
+
 /**
  * Writes server-problem Keycloak events to {@link DsServerErrorEvents#CATEGORY}.
- * User mistakes stay on the normal console log only.
+ * User mistakes stay on the normal console log only. Every event is also
+ * offered to login stats; a stats failure cannot interrupt the login.
  */
 public final class DsServerErrorEventListener implements EventListenerProvider {
 
     @Override
     public void onEvent(Event event) {
         DsServerErrorEvents.log(event);
+        try {
+            DsLoginStats.record(event);
+        } catch (RuntimeException ignored) {
+            // Stats and alerts must never break a login.
+        }
     }
 
     @Override
