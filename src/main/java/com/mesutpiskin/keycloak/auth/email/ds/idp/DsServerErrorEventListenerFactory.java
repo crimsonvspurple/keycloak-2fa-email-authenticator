@@ -13,6 +13,8 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.PostMigrationEvent;
 
+import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginStats;
+
 /**
  * Enables this listener on every realm after migration. Existing listeners,
  * including jboss-logging, are left in place.
@@ -34,6 +36,11 @@ public final class DsServerErrorEventListenerFactory implements EventListenerPro
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
+        try {
+            DsLoginStats.start();
+        } catch (RuntimeException ex) {
+            LOG.error("Could not start login stats");
+        }
         factory.register(event -> {
             if (event instanceof PostMigrationEvent post) {
                 try {
@@ -58,6 +65,11 @@ public final class DsServerErrorEventListenerFactory implements EventListenerPro
 
     @Override
     public void close() {
+        try {
+            DsLoginStats.stop();
+        } catch (RuntimeException ex) {
+            LOG.error("Could not stop login stats");
+        }
     }
 
     @Override

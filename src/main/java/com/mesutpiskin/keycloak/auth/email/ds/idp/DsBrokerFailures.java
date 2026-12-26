@@ -84,7 +84,9 @@ public final class DsBrokerFailures {
         IdentityProviderModel provider = realm == null ? null : realm.getIdentityProviderByAlias(target.alias());
         Chosen chosen = choose(session, provider);
         String clientId = clientId(session);
-        DsIdpFailureLog.log(target.alias(), target.realm(), clientId, chosen.stage(), chosen.status(), chosen.snippet());
+        if (!cookieNoise(session, entity)) {
+            DsIdpFailureLog.log(target.alias(), target.realm(), clientId, chosen.stage(), chosen.status(), chosen.snippet());
+        }
         if (!replaceWithPage(type, entity, status)) {
             return;
         }
@@ -110,6 +112,27 @@ public final class DsBrokerFailures {
             return session.getContext().getClient().getClientId();
         }
         return "-";
+    }
+
+    /**
+     * Crawlers hit {@code /broker/<idp>/login} with no session cookie. Keycloak
+     * fails before any upstream call, which used to fill the reviewer log.
+     */
+    static boolean cookieNoise(KeycloakSession session, Object entity) {
+        if (session != null && !DsIdpCall.recorded(session).isEmpty()) {
+            return false;
+        }
+        if (session != null && session.getContext() != null
+                && session.getContext().getAuthenticationSession() == null) {
+            return true;
+        }
+        if (entity instanceof String html) {
+            String lower = html.toLowerCase();
+            return lower.contains("cookie_not_found")
+                    || lower.contains("cookie not found")
+                    || lower.contains("cookienotfound");
+        }
+        return false;
     }
 
     private static Chosen choose(KeycloakSession session, IdentityProviderModel provider) {

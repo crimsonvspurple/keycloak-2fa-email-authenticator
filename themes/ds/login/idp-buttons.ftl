@@ -27,7 +27,7 @@
   <#if dobber && (!label?has_content || label?lower_case == "dobbersports")>
     <#local label = "dobbersports.com">
   </#if>
-  <a class="social-btn idp-btn" id="social-${p.alias}" data-alias="${p.alias}" href="${p.loginUrl}">
+  <a class="social-btn idp-btn" id="social-${p.alias}" data-alias="${p.alias}" href="${p.loginUrl}" rel="nofollow">
     <#if alias == "google">
       <img class="social-mark" src="${url.resourcesPath}/img/google.svg?v=${properties.dsVersion}" alt="" width="18" height="18">
     <#elseif alias == "x" || alias == "twitter">

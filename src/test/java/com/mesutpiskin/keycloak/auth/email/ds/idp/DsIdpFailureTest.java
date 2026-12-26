@@ -103,6 +103,42 @@ class DsIdpFailureTest {
     }
 
     @Test
+    void cookieNotFoundWithoutAnUpstreamCallIsNotLogged() {
+        KeycloakSession session = mock(KeycloakSession.class);
+        KeycloakContext context = mock(KeycloakContext.class);
+        RealmModel realm = mock(RealmModel.class);
+        when(session.getContext()).thenReturn(context);
+        when(context.getRealm()).thenReturn(realm);
+        when(realm.getName()).thenReturn("ds");
+        when(realm.getIdentityProviderByAlias("google")).thenReturn(null);
+        when(context.getAuthenticationSession()).thenReturn(null);
+        when(context.getClient()).thenReturn(null);
+        when(session.getAttribute("ds.idp.upstream")).thenReturn(List.of());
+        when(session.getProvider(LoginFormsProvider.class)).thenThrow(new IllegalStateException("no renderer"));
+        when(context.getUri()).thenThrow(new IllegalStateException("no uri"));
+
+        assertTrue(DsBrokerFailures.cookieNoise(session, "<html>Cookie not found</html>"));
+
+        int[] status = {0};
+        String[] html = {""};
+        DsBrokerFailures.logAndRestyle(session, "/realms/ds/broker/google/login", 400,
+                MediaType.TEXT_HTML_TYPE, "<html>Cookie not found</html>", (next, page) -> {
+                    status[0] = next;
+                    html[0] = page;
+                });
+        assertEquals(400, status[0]);
+        assertTrue(html[0].contains("id=\"ds-idp-failure\""));
+    }
+
+    @Test
+    void upstreamBrokerFailureIsStillLogged() {
+        KeycloakSession session = mock(KeycloakSession.class);
+        DsIdpCall call = new DsIdpCall("https://api.twitter.com/2/users/me", 403, StandardCharsets.UTF_8);
+        when(session.getAttribute("ds.idp.upstream")).thenReturn(List.of(call));
+        assertFalse(DsBrokerFailures.cookieNoise(session, "<html></html>"));
+    }
+
+    @Test
     void logLineNamesTheProviderAndOmitsTheUpstreamBody() {
         String line = DsIdpFailureLog.line("x", "ds", "gp-web", "profile fetch", 403,
                 DsIdpSnippets.snippet("{\"title\":\"Forbidden\",\"access_token\":\"ya29.SECRET\"}"));
@@ -272,6 +308,7 @@ class DsIdpFailureTest {
             assertTrue(html.contains(">LinkedIn</span>"), template);
             assertTrue(html.contains(">Facebook</span>"), template);
             assertTrue(html.contains("class=\"social-btn idp-btn\""), template);
+            assertTrue(html.contains("rel=\"nofollow\""), template);
             assertFalse(html.contains("class=\"passkey-note\""), template);
             assertTrue(html.indexOf("id=\"social-apple\"") < html.indexOf("id=\"social-google\""), template);
             assertTrue(html.indexOf("id=\"social-google\"") < html.indexOf("id=\"social-x\""), template);

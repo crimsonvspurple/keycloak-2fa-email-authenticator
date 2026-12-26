@@ -17,6 +17,8 @@ import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.models.UserModel;
 import org.keycloak.sessions.AuthenticationSessionModel;
 
+import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginStats;
+
 /**
  * One-time codes and same-browser links. Keycloak checks them. Notifier only delivers the text.
  * The link continues the authentication session that is already open in this browser.
@@ -97,6 +99,7 @@ final class DsAuthCodes {
         String code = submitted == null ? "" : submitted.trim().replace(" ", "");
         if (!fresh(context)) {
             clear(context);
+            reportCodeRejected();
             return "That code expired. Email a new one.";
         }
         int attempts = attempts(context) + 1;
@@ -107,6 +110,7 @@ final class DsAuthCodes {
             // The caller clears the notes after any extra checks, such as an optional password.
             return null;
         }
+        reportCodeRejected();
         if (attempts >= MAX_ATTEMPTS) {
             clear(context);
             return "Too many tries. Email a new code.";
@@ -236,6 +240,7 @@ final class DsAuthCodes {
         String token = System.getenv("MAIL_BRIDGE_TOKEN");
         if (url == null || url.isBlank() || token == null || token.isBlank()) {
             LOG.warn("Notifier mail is not configured");
+            reportSend(kind, false, 0);
             return false;
         }
         String body = "{\"kind\":" + json(kind)
@@ -251,18 +256,39 @@ final class DsAuthCodes {
                 .build();
         try {
             HttpResponse<Void> response = HTTP.send(request, HttpResponse.BodyHandlers.discarding());
-            if (response.statusCode() / 100 != 2) {
-                LOG.warnf("Notifier mail failed status=%d", response.statusCode());
+            int status = response.statusCode();
+            if (status / 100 != 2) {
+                LOG.warnf("Notifier mail failed status=%d", status);
+                reportSend(kind, false, status);
                 return false;
             }
+            reportSend(kind, true, status);
             return true;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             LOG.warn("Notifier mail interrupted");
+            reportSend(kind, false, -1);
             return false;
         } catch (Exception ex) {
             LOG.warn("Notifier mail failed");
+            reportSend(kind, false, -1);
             return false;
+        }
+    }
+
+    private static void reportSend(String kind, boolean success, int status) {
+        try {
+            DsLoginStats.emailSend(kind, success, status);
+        } catch (RuntimeException ignored) {
+            // Stats must never change whether a code was sent.
+        }
+    }
+
+    private static void reportCodeRejected() {
+        try {
+            DsLoginStats.emailCodeRejected();
+        } catch (RuntimeException ignored) {
+            // Stats must never change the code check.
         }
     }
 

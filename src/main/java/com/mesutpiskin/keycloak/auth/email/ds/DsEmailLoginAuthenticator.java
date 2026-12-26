@@ -29,6 +29,8 @@ import org.keycloak.userprofile.UserProfile;
 import org.keycloak.userprofile.UserProfileContext;
 import org.keycloak.userprofile.UserProfileProvider;
 
+import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginStats;
+
 /**
  * Email first. A new email creates an account and sends a code. A password is optional.
  * Google still creates, links, or signs in on its own. A code or link marks the email verified.
@@ -131,6 +133,7 @@ public class DsEmailLoginAuthenticator implements Authenticator {
             return false;
         }
         if (!DsAuthCodes.magicMatches(context)) {
+            reportCodeRejected();
             context.challenge(codeForm(context, "That link is no longer valid. Enter the code instead."));
             return true;
         }
@@ -370,6 +373,14 @@ public class DsEmailLoginAuthenticator implements Authenticator {
             form.setError(error);
         }
         return form.createForm("ds-login.ftl");
+    }
+
+    private static void reportCodeRejected() {
+        try {
+            DsLoginStats.emailCodeRejected();
+        } catch (RuntimeException ignored) {
+            // Stats must never change the login page.
+        }
     }
 
     private static boolean openingEmail(AuthenticationFlowContext context) {

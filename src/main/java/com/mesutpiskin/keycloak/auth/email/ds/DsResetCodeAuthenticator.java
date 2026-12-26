@@ -9,6 +9,8 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 
+import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginStats;
+
 /**
  * Reset step after the email is known. Sends a code and a same-browser link, then the
  * built-in update-password page runs.
@@ -36,6 +38,7 @@ public class DsResetCodeAuthenticator implements Authenticator {
                 context.success();
                 return;
             }
+            reportCodeRejected();
             context.challenge(form(context, "That link is no longer valid. Enter the code instead."));
             return;
         }
@@ -84,6 +87,14 @@ public class DsResetCodeAuthenticator implements Authenticator {
             provider.setError(error);
         }
         return provider.createForm("ds-reset-code.ftl");
+    }
+
+    private static void reportCodeRejected() {
+        try {
+            DsLoginStats.emailCodeRejected();
+        } catch (RuntimeException ignored) {
+            // Stats must never change the reset page.
+        }
     }
 
     @Override
