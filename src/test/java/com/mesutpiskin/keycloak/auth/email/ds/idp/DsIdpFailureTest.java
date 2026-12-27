@@ -14,12 +14,15 @@ import freemarker.template.Template;
 import freemarker.template.TemplateExceptionHandler;
 import freemarker.template.TemplateMethodModelEx;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedHashMap;
 import org.junit.jupiter.api.Test;
+import org.keycloak.http.HttpRequest;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.KeycloakUriInfo;
 import org.keycloak.models.RealmModel;
 import org.keycloak.sessions.AuthenticationSessionModel;
 
@@ -128,6 +131,51 @@ class DsIdpFailureTest {
                 });
         assertEquals(400, status[0]);
         assertTrue(html[0].contains("id=\"ds-idp-failure\""));
+    }
+
+    @Test
+    void aCookieLostOnTheWayBackIsStillLogged() {
+        KeycloakSession apple = request("/realms/ds/broker/apple/endpoint", "POST",
+                Map.of(), Map.of("code", "c", "state", "code.tab.client"));
+        assertTrue(DsBrokerFailures.returnedFromProvider(apple));
+        assertEquals("apple", DsBrokerFailures.requestedAlias(apple));
+        assertFalse(DsBrokerFailures.cookieNoise(apple, "<html>Cookie not found</html>"));
+
+        KeycloakSession google = request("/realms/ds/broker/google/endpoint", "GET",
+                Map.of("code", "c", "state", "code.tab.client"), Map.of());
+        assertTrue(DsBrokerFailures.returnedFromProvider(google));
+        assertFalse(DsBrokerFailures.cookieNoise(google, "<html>Cookie not found</html>"));
+    }
+
+    @Test
+    void aBotOnABrokerUrlDidNotComeBackFromAProvider() {
+        for (KeycloakSession bot : List.of(
+                request("/realms/ds/broker/google/login", "GET", Map.of("code", "c", "state", "code.tab.client"), Map.of()),
+                request("/realms/ds/broker/google/endpoint", "GET", Map.of(), Map.of()),
+                request("/realms/ds/broker/google/endpoint", "GET", Map.of("state", "code.tab.client"), Map.of()),
+                request("/realms/ds/broker/google/endpoint", "GET", Map.of("code", "c", "state", "abc"), Map.of()),
+                request("/realms/ds/broker/apple/endpoint", "POST", Map.of(), Map.of("code", "c", "state", " ")))) {
+            assertFalse(DsBrokerFailures.returnedFromProvider(bot));
+            assertTrue(DsBrokerFailures.cookieNoise(bot, "<html></html>"));
+        }
+        assertFalse(DsBrokerFailures.returnedFromProvider(null));
+        assertNull(DsBrokerFailures.requestedAlias(null));
+    }
+
+    private static KeycloakSession request(
+            String path, String method, Map<String, String> query, Map<String, String> form) {
+        KeycloakSession session = mock(KeycloakSession.class);
+        KeycloakContext context = mock(KeycloakContext.class);
+        KeycloakUriInfo uri = mock(KeycloakUriInfo.class);
+        HttpRequest request = mock(HttpRequest.class);
+        when(session.getContext()).thenReturn(context);
+        when(context.getUri()).thenReturn(uri);
+        when(context.getHttpRequest()).thenReturn(request);
+        when(uri.getPath()).thenReturn(path);
+        when(uri.getQueryParameters()).thenReturn(new MultivaluedHashMap<>(query));
+        when(request.getHttpMethod()).thenReturn(method);
+        when(request.getDecodedFormParameters()).thenReturn(new MultivaluedHashMap<>(form));
+        return session;
     }
 
     @Test

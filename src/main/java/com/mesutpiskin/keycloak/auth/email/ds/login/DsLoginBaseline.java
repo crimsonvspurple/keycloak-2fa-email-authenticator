@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -30,6 +31,9 @@ public final class DsLoginBaseline {
             int system,
             int config) {
     }
+
+    /** Seven days back, plus the longest window, with a day to spare. */
+    private static final Duration KEEP = Duration.ofDays(9);
 
     private final List<Sample> samples = new ArrayList<>();
 
@@ -59,10 +63,20 @@ public final class DsLoginBaseline {
         }
     }
 
+    public synchronized void dropOld(Instant now) {
+        Instant oldest = now.minus(KEEP);
+        samples.removeIf(sample -> sample.ts().isBefore(oldest));
+    }
+
     public synchronized boolean hasHistory() {
         return !samples.isEmpty();
     }
 
+    /**
+     * The average over the days that have rollups. An hour gets a line for a
+     * provider only when that provider had an event, so a day without one
+     * counts as 0 as long as its "all" lines are there.
+     */
     public synchronized double sameWindowAverage(Instant now, int windowHours, String scope, String name, String field) {
         if (samples.isEmpty() || windowHours <= 0) {
             return Double.NaN;
@@ -76,12 +90,14 @@ public final class DsLoginBaseline {
             int sum = 0;
             boolean any = false;
             for (Sample sample : samples) {
-                if (!scope.equals(sample.scope()) || !name.equals(sample.name())) {
+                ZonedDateTime at = sample.ts().atZone(DsLoginStatsConfig.ZONE);
+                if (at.isBefore(dayStart) || !at.isBefore(dayEnd)) {
                     continue;
                 }
-                ZonedDateTime at = sample.ts().atZone(DsLoginStatsConfig.ZONE);
-                if (!at.isBefore(dayStart) && at.isBefore(dayEnd)) {
+                if ("all".equals(sample.scope())) {
                     any = true;
+                }
+                if (scope.equals(sample.scope()) && name.equals(sample.name())) {
                     sum += value(sample, field);
                 }
             }

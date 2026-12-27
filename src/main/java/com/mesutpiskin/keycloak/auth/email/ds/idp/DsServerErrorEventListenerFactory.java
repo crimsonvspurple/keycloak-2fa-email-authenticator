@@ -27,7 +27,7 @@ public final class DsServerErrorEventListenerFactory implements EventListenerPro
 
     @Override
     public EventListenerProvider create(KeycloakSession session) {
-        return new DsServerErrorEventListener();
+        return new DsServerErrorEventListener(session);
     }
 
     @Override

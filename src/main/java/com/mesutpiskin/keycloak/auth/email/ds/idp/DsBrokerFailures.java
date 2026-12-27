@@ -6,8 +6,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.http.HttpRequest;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.KeycloakSession;
@@ -26,10 +28,13 @@ public final class DsBrokerFailures {
     private static final Pattern BROKER_PATH = Pattern.compile(
             "(?:^|/)realms/([^/]+)/broker/([^/]+)/(endpoint|login)(?:/.*)?$");
 
+    /** Session code, tab id and client, which Keycloak joins with dots. The client data after them is optional. */
+    private static final Pattern KEYCLOAK_STATE = Pattern.compile("[^.]+\\.[^.]+\\.[^.]+(?:\\..*)?");
+
     private DsBrokerFailures() {
     }
 
-    public record Target(String realm, String alias) {
+    public record Target(String realm, String alias, boolean callback) {
     }
 
     public static Target parse(String path) {
@@ -40,7 +45,7 @@ public final class DsBrokerFailures {
         if (!matcher.find()) {
             return null;
         }
-        return new Target(matcher.group(1), matcher.group(2));
+        return new Target(matcher.group(1), matcher.group(2), "endpoint".equals(matcher.group(3)));
     }
 
     public static boolean isFailureStatus(int status) {
@@ -114,12 +119,57 @@ public final class DsBrokerFailures {
         return "-";
     }
 
+    /** The provider alias in the URL of this request, or null when it is not a broker URL. */
+    public static String requestedAlias(KeycloakSession session) {
+        try {
+            Target target = parse(session.getContext().getUri().getPath());
+            return target == null ? null : target.alias();
+        } catch (RuntimeException ex) {
+            // Outside a request there is no URL to read.
+            return null;
+        }
+    }
+
+    /**
+     * True when this request is a provider sending a person back: the callback
+     * with a {@code code} and a {@code state} that Keycloak made. Apple posts
+     * them as a form, the others put them in the query.
+     */
+    public static boolean returnedFromProvider(KeycloakSession session) {
+        try {
+            Target target = parse(session.getContext().getUri().getPath());
+            if (target == null || !target.callback()) {
+                return false;
+            }
+            if (codeAndState(session.getContext().getUri().getQueryParameters())) {
+                return true;
+            }
+            HttpRequest request = session.getContext().getHttpRequest();
+            return request != null && "POST".equalsIgnoreCase(request.getHttpMethod())
+                    && codeAndState(request.getDecodedFormParameters());
+        } catch (RuntimeException ex) {
+            // Outside a request there is no URL to read.
+            return false;
+        }
+    }
+
+    private static boolean codeAndState(MultivaluedMap<String, String> parameters) {
+        if (parameters == null) {
+            return false;
+        }
+        String code = parameters.getFirst("code");
+        String state = parameters.getFirst("state");
+        return code != null && !code.isBlank() && state != null && KEYCLOAK_STATE.matcher(state).matches();
+    }
+
     /**
      * Crawlers hit {@code /broker/<idp>/login} with no session cookie. Keycloak
-     * fails before any upstream call, which used to fill the reviewer log.
+     * fails before any upstream call, which used to fill the reviewer log. A
+     * person who comes back from the provider without the cookie is not noise:
+     * their sign-in is lost.
      */
     static boolean cookieNoise(KeycloakSession session, Object entity) {
-        if (session != null && !DsIdpCall.recorded(session).isEmpty()) {
+        if (session != null && (!DsIdpCall.recorded(session).isEmpty() || returnedFromProvider(session))) {
             return false;
         }
         if (session != null && session.getContext() != null

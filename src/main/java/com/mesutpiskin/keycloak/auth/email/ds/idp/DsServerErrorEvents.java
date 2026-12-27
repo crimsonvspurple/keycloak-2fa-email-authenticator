@@ -67,6 +67,11 @@ public final class DsServerErrorEvents {
     private DsServerErrorEvents() {
     }
 
+    /** An ordinary user mistake, such as two new passwords that do not match. Not a server problem. */
+    public static boolean userError(String error) {
+        return error != null && USER_ERRORS.contains(error);
+    }
+
     public static boolean include(String type, String error) {
         if (type == null || !type.endsWith("_ERROR")) {
             return false;
