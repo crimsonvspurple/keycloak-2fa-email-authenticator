@@ -7,8 +7,22 @@ name: Java CI with Maven
 on:
   push:
     branches: [ "main" ]
+    # Docs-only pushes (changelogs, AGENTS.md, markdown, docs/) do not
+    # change the provider. A mixed push still runs.
+    paths-ignore:
+      - 'AGENTS.md'
+      - '*.md'
+      - '**/*.md'
+      - 'docs/**'
+      - 'changelogs/**'
   pull_request:
     branches: [ "main" ]
+    paths-ignore:
+      - 'AGENTS.md'
+      - '*.md'
+      - '**/*.md'
+      - 'docs/**'
+      - 'changelogs/**'
 
 jobs:
   build:
