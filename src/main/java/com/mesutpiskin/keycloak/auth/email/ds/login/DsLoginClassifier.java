@@ -7,10 +7,14 @@ import java.util.Set;
 
 import org.keycloak.events.Event;
 
+import com.mesutpiskin.keycloak.auth.email.ds.idp.DsServerErrorEvents;
+
 /**
  * Sorts a Keycloak event or an email-code send into the login-stats buckets.
  * Noise never enters the alert ratios. Success is {@code LOGIN} only, so a
  * social sign-in is not counted again from {@code IDENTITY_PROVIDER_LOGIN}.
+ * Only a person who signs in counts: not a service's password grant, not the
+ * admin realm, and not a visitor whose session cookie was enough.
  */
 public final class DsLoginClassifier {
 
@@ -29,7 +33,10 @@ public final class DsLoginClassifier {
             String clientId,
             String provider,
             String redirectUri,
-            boolean upstreamCall) {
+            String realm,
+            String grantType,
+            boolean loginSession,
+            DsLoginVisit visit) {
     }
 
     public record Result(Bucket bucket, String provider, String client, String reason) {
@@ -46,6 +53,22 @@ public final class DsLoginClassifier {
             "ds-internal",
             "account",
             "account-console");
+
+    /** Names that may appear in an alert or a rollup line. A caller can type any alias into the broker URL. */
+    static final Set<String> KNOWN_PROVIDERS = Set.of(
+            "password",
+            "email-code",
+            "google",
+            "apple",
+            "x",
+            "facebook",
+            "linkedin",
+            "dobbersports");
+
+    /** Stands for every client id and provider alias that is not ours. */
+    static final String OTHER = "other";
+
+    private static final String ADMIN_REALM = "master";
 
     static final Set<String> DOBBER_DOMAINS = Set.of(
             "dobbersports.com",
@@ -74,18 +97,14 @@ public final class DsLoginClassifier {
             "access_denied",
             "consent_denied");
 
-    private static final Set<String> SYSTEM_ERRORS = Set.of(
-            "identity_provider_error",
-            "identity_provider_login_failure",
-            "email_send_failed",
-            "invalid_client",
-            "invalid_client_credentials",
-            "invalid_client_metadata");
-
     private DsLoginClassifier() {
     }
 
     public static Result classify(Event event) {
+        return classify(event, DsLoginVisit.PLAIN);
+    }
+
+    public static Result classify(Event event, DsLoginVisit visit) {
         if (event == null || event.getType() == null) {
             return ignore();
         }
@@ -98,7 +117,11 @@ public final class DsLoginClassifier {
                 event.getClientId(),
                 provider,
                 redirect,
-                false));
+                event.getRealmName(),
+                details == null ? null : details.get("grant_type"),
+                // Keycloak adds code_id once it has found the visitor's login session.
+                details != null && blankToNull(details.get("code_id")) != null,
+                visit == null ? DsLoginVisit.PLAIN : visit));
     }
 
     public static Result classify(Input input) {
@@ -107,10 +130,18 @@ public final class DsLoginClassifier {
         }
         String type = input.type();
         String error = blankToNull(input.error());
-        String client = token(input.clientId());
-        String provider = providerName(input.provider(), type);
+        String client = clientName(input.clientId());
+        String alias = blankToNull(input.provider()) == null ? input.visit().broker() : input.provider();
+        String provider = providerName(alias, type);
 
+        if (ADMIN_REALM.equals(input.realm())) {
+            return ignore();
+        }
         if ("LOGIN".equals(type)) {
+            // The token endpoint names a grant: a service such as ds-api signed in, not a visitor.
+            if (blankToNull(input.grantType()) != null || input.visit().repeat()) {
+                return ignore();
+            }
             return new Result(Bucket.SUCCESS, provider, client, "login");
         }
         if (isIdpSuccess(type) || "CODE_TO_TOKEN".equals(type) || "LOGOUT".equals(type)
@@ -125,7 +156,9 @@ public final class DsLoginClassifier {
         }
 
         if ("cookie_not_found".equals(error)) {
-            return new Result(Bucket.NOISE, provider, client, "cookie_not_found");
+            // Back from the provider and the cookie is gone: this person cannot sign in.
+            Bucket bucket = input.visit().returned() ? Bucket.SYSTEM : Bucket.NOISE;
+            return new Result(bucket, provider, client, "cookie_not_found");
         }
         if ("invalid_redirect_uri".equals(error)) {
             if (dobberRedirect(input.redirectUri())) {
@@ -142,16 +175,18 @@ public final class DsLoginClassifier {
         if ("user_not_found".equals(error)) {
             return new Result(Bucket.NOISE, provider, client, "user_not_found");
         }
-        if (USER_ERRORS.contains(error)) {
-            return new Result(Bucket.USER, provider, client, error);
+        String reason = error == null ? type : error;
+        if (NOISE_ERRORS.contains(reason) || !isSignIn(type)) {
+            return new Result(Bucket.NOISE, provider, client, reason);
         }
-        if (NOISE_ERRORS.contains(error)) {
-            return new Result(Bucket.NOISE, provider, client, error);
+        if (type.startsWith("IDENTITY_PROVIDER") && !input.loginSession()) {
+            // A bot that opened a broker URL. Nobody was signing in, and no provider was asked.
+            return new Result(Bucket.NOISE, provider, client, reason);
         }
-        if (input.upstreamCall() || SYSTEM_ERRORS.contains(error) || isSystemType(type) || type.endsWith("_ERROR")) {
-            return new Result(Bucket.SYSTEM, provider, client, error == null ? type : error);
+        if (USER_ERRORS.contains(reason) || DsServerErrorEvents.userError(reason)) {
+            return new Result(Bucket.USER, provider, client, reason);
         }
-        return ignore();
+        return new Result(Bucket.SYSTEM, provider, client, reason);
     }
 
     public static Result emailSend(String kind, boolean success, int status) {
@@ -201,7 +236,7 @@ public final class DsLoginClassifier {
             if ("twitter".equals(alias)) {
                 return "x";
             }
-            return alias;
+            return KNOWN_PROVIDERS.contains(alias) ? alias : OTHER;
         }
         if (type != null && type.startsWith("IDENTITY_PROVIDER")) {
             return "idp";
@@ -237,14 +272,14 @@ public final class DsLoginClassifier {
                 || "IDENTITY_PROVIDER_RETRIEVE_TOKEN".equals(type);
     }
 
-    private static boolean isSystemType(String type) {
-        return type.startsWith("SEND_") && type.endsWith("_EMAIL_ERROR")
-                || "IDENTITY_PROVIDER_ERROR".equals(type)
-                || "IDENTITY_PROVIDER_LOGIN_ERROR".equals(type)
-                || "IDENTITY_PROVIDER_FIRST_LOGIN_ERROR".equals(type)
-                || "IDENTITY_PROVIDER_POST_LOGIN_ERROR".equals(type)
-                || "IDENTITY_PROVIDER_RESPONSE_ERROR".equals(type)
-                || "IDENTITY_PROVIDER_RETRIEVE_TOKEN_ERROR".equals(type);
+    /** Events that are part of signing in. A failed password change or a refused admin token is not. */
+    private static boolean isSignIn(String type) {
+        return "LOGIN_ERROR".equals(type)
+                || "CODE_TO_TOKEN_ERROR".equals(type)
+                || "REGISTER_ERROR".equals(type)
+                || "RESET_PASSWORD_ERROR".equals(type)
+                || type.startsWith("SEND_") && type.endsWith("_ERROR")
+                || type.startsWith("IDENTITY_PROVIDER") && type.endsWith("_ERROR");
     }
 
     private static Result ignore() {
@@ -268,10 +303,11 @@ public final class DsLoginClassifier {
         return value;
     }
 
-    private static String token(String value) {
+    /** Keycloak puts the client_id of the URL on the event before it looks the client up. */
+    private static String clientName(String value) {
         if (value == null || value.isBlank()) {
             return "-";
         }
-        return value.trim();
+        return knownClient(value) ? value.trim() : OTHER;
     }
 }

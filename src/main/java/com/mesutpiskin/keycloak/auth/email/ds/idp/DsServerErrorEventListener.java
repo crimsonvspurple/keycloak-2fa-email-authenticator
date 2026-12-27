@@ -3,8 +3,10 @@ package com.mesutpiskin.keycloak.auth.email.ds.idp;
 import org.keycloak.events.Event;
 import org.keycloak.events.EventListenerProvider;
 import org.keycloak.events.admin.AdminEvent;
+import org.keycloak.models.KeycloakSession;
 
 import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginStats;
+import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginVisit;
 
 /**
  * Writes server-problem Keycloak events to {@link DsServerErrorEvents#CATEGORY}.
@@ -13,11 +15,17 @@ import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginStats;
  */
 public final class DsServerErrorEventListener implements EventListenerProvider {
 
+    private final KeycloakSession session;
+
+    public DsServerErrorEventListener(KeycloakSession session) {
+        this.session = session;
+    }
+
     @Override
     public void onEvent(Event event) {
         DsServerErrorEvents.log(event);
         try {
-            DsLoginStats.record(event);
+            DsLoginStats.record(event, DsLoginVisit.of(session, event));
         } catch (RuntimeException ignored) {
             // Stats and alerts must never break a login.
         }

@@ -40,6 +40,15 @@ class DsLoginSlackAlertTest {
     }
 
     @Test
+    void slackMarkupInAnAlertIsPlainText() {
+        List<String> bodies = new ArrayList<>();
+        DsLoginSlackAlert alert = new DsLoginSlackAlert("https://hooks.slack.test/example",
+                (webhook, body) -> bodies.add(body), Runnable::run);
+        alert.send("failures for <!channel> & <https://evil.example|you>");
+        assertEquals("{\"text\":\"failures for &lt;!channel&gt; &amp; &lt;https://evil.example|you&gt;\"}", bodies.get(0));
+    }
+
+    @Test
     void successfulPostSendsJsonText() {
         List<String> bodies = new ArrayList<>();
         DsLoginSlackAlert alert = new DsLoginSlackAlert("https://hooks.slack.test/example",

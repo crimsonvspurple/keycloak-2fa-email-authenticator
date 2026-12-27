@@ -45,12 +45,17 @@ public final class DsLoginSlackAlert {
         if (statsOnly() || text == null || text.isBlank()) {
             return;
         }
-        String body = "{\"text\":" + DsLoginJson.quote(text) + "}";
+        String body = "{\"text\":" + DsLoginJson.quote(escape(text)) + "}";
         try {
             executor.execute(() -> postQuietly(body));
         } catch (RuntimeException ignored) {
             // A rejected task must not affect the caller.
         }
+    }
+
+    /** Slack reads {@code <!channel>} as a ping and {@code <url|text>} as a link. */
+    static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     void postQuietly(String body) {

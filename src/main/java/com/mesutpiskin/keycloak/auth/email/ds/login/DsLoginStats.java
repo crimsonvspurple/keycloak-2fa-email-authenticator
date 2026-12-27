@@ -33,6 +33,7 @@ public final class DsLoginStats {
         this.rules = new DsLoginAlertRules(config);
         this.startedAt = clock.instant();
         this.baseline.load(config.logFile);
+        this.baseline.dropOld(startedAt);
     }
 
     public static void start() {
@@ -58,12 +59,16 @@ public final class DsLoginStats {
     }
 
     public static void record(Event event) {
+        record(event, DsLoginVisit.PLAIN);
+    }
+
+    public static void record(Event event, DsLoginVisit visit) {
         DsLoginStats stats = instance;
         if (stats == null) {
             return;
         }
         try {
-            stats.accept(DsLoginClassifier.classify(event), stats.clock.millis());
+            stats.accept(DsLoginClassifier.classify(event, visit), stats.clock.millis());
         } catch (RuntimeException ignored) {
             // Login continues.
         }
@@ -114,7 +119,8 @@ public final class DsLoginStats {
         DsLoginClassifier.Result result = DsLoginClassifier.emailSend(kind, success, status);
         if (!success) {
             buffer.add(epochMillis, result);
-            if ("login-code".equals(kind)) {
+            // A 400 is an address that does not exist, such as one with two dots in a row. Mail works.
+            if ("login-code".equals(kind) && result.bucket() == DsLoginClassifier.Bucket.SYSTEM) {
                 buffer.addLoginCodeSendFail(epochMillis);
             }
         }
@@ -157,6 +163,7 @@ public final class DsLoginStats {
             lastHourEmitted = hour;
             Instant hourEnd = Instant.ofEpochMilli(hour * 3_600_000L);
             emitWindow("1h", hourEnd, 60);
+            baseline.dropOld(now);
             emitWindow("24h", now, 24 * 60);
         }
         ZonedDateTime berlin = now.atZone(DsLoginStatsConfig.ZONE);
@@ -171,14 +178,21 @@ public final class DsLoginStats {
 
     private void emitWindow(String window, Instant at, int minutes) {
         long nowMs = at.toEpochMilli();
-        DsLoginStatsLog.emit(window, "all", "all", buffer.window(nowMs, minutes), at);
+        emit(window, "all", "all", buffer.window(nowMs, minutes), at);
         Set<String> providers = buffer.providers(nowMs, minutes);
         for (String provider : providers) {
-            DsLoginStatsLog.emit(window, "provider", provider, buffer.window(nowMs, minutes, provider, null), at);
+            emit(window, "provider", provider, buffer.window(nowMs, minutes, provider, null), at);
         }
         Set<String> clients = buffer.clients(nowMs, minutes);
         for (String client : clients) {
-            DsLoginStatsLog.emit(window, "client", client, buffer.window(nowMs, minutes, null, client), at);
+            emit(window, "client", client, buffer.window(nowMs, minutes, null, client), at);
         }
+    }
+
+    /** The line goes to the file for the next start, and to the baseline for this run. */
+    private void emit(String window, String scope, String name, DsLoginRingBuffer.Counts counts, Instant at) {
+        DsLoginStatsLog.emit(window, scope, name, counts, at);
+        baseline.add(new DsLoginBaseline.Sample(
+                at, window, scope, name, counts.success, counts.user, counts.system, counts.config));
     }
 }

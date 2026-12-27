@@ -7,7 +7,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -65,6 +67,42 @@ class DsLoginStatsTest {
     }
 
     @Test
+    void baselineKeepsGrowingWhileTheProcessRuns() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-01T00:02:00Z"));
+        DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults());
+        for (int minute = 0; minute < 10 * 24 * 60; minute += 5) {
+            if (minute % 60 == 0) {
+                stats.accept(success("google", "gp-web"), clock.millis());
+            }
+            stats.tick();
+            clock.plusMinutes(5);
+        }
+        assertEquals(6.0, stats.baseline().sameWindowAverage(clock.instant(), 6, "all", "all", "success"));
+        assertEquals(24.0, stats.baseline().sameWindowAverage(clock.instant(), 24, "provider", "google", "success"));
+        // Three lines an hour (all, provider, client), and nothing older than nine days.
+        assertTrue(stats.baseline().sampleCount() <= 9 * 24 * 3 + 3, "samples " + stats.baseline().sampleCount());
+
+        for (int minute = 0; minute < 7 * 60; minute += 5) {
+            if (minute % 60 == 0) {
+                stats.accept(user(), clock.millis());
+            }
+            clock.plusMinutes(5);
+        }
+        assertTrue(fired(stats.evaluate(), "E", "all"));
+    }
+
+    @Test
+    void aDayWithoutTheProviderLowersItsAverage() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-22T12:00:00Z"));
+        DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults());
+        seedWindow(stats, clock.instant(), 7, 5, 0);
+        seedProviderHourly(stats, clock.instant(), 1, "linkedin", 3);
+        assertEquals(3.0 / 7,
+                stats.baseline().sameWindowAverage(clock.instant(), 24, "provider", "linkedin", "success"), 0.001);
+        assertEquals(0.0, stats.baseline().sameWindowAverage(clock.instant(), 24, "provider", "x", "success"));
+    }
+
+    @Test
     void ruleAFiresOnThreeSystemFailuresAndHonoursCooldownAndRecovery() {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-22T12:00:00Z"));
         DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults().withGraceHours(0));
@@ -91,16 +129,65 @@ class DsLoginStatsTest {
     }
 
     @Test
+    void aProviderAlertRecoversWhenThatProviderGoesQuiet() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-22T12:00:00Z"));
+        DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults());
+        for (int i = 0; i < 3; i++) {
+            stats.accept(system("google", "gp-web"), clock.millis());
+        }
+        assertTrue(fired(stats.evaluate(), "A", "provider:google"));
+        int recoveries = 0;
+        for (int minute = 0; minute < 5 * 60; minute += 5) {
+            clock.plusMinutes(5);
+            if (recovered(stats.evaluate(), "A", "provider:google")) {
+                recoveries++;
+            }
+        }
+        assertEquals(1, recoveries);
+    }
+
+    @Test
+    void internalSignInsDoNotHideAnOutage() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-22T06:00:00Z"));
+        DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults());
+        Event internal = event("LOGIN", null, "ds-api", null, null);
+        internal.setDetails(java.util.Map.of("grant_type", "password"));
+        boolean ratio = false;
+        for (int minute = 0; minute < 6 * 60; minute += 5) {
+            stats.accept(DsLoginClassifier.classify(internal), clock.millis());
+            if (minute % 60 == 0) {
+                stats.accept(system("google", "gp-web"), clock.millis());
+            }
+            ratio |= fired(stats.evaluate(), "C", "all");
+            clock.plusMinutes(5);
+        }
+        assertTrue(ratio);
+        seedWindow(stats, clock.instant(), 7, 6, 0);
+        assertTrue(fired(stats.evaluate(), "E", "all"));
+    }
+
+    @Test
     void ruleBFiresOnTwoFailedLoginCodeSends() {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-22T18:00:00Z"));
         DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults().withGraceHours(0));
         stats.acceptSend("login-code", false, 500, clock.millis());
         assertFalse(fired(stats.evaluate(), "B", "login-code"));
-        stats.acceptSend("login-code", false, 400, clock.millis());
+        stats.acceptSend("login-code", false, 0, clock.millis());
         assertTrue(fired(stats.evaluate(), "B", "login-code"));
         stats.acceptSend("password-reset", false, 500, clock.millis());
         clock.plusMinutes(5);
         assertFalse(fired(stats.evaluate(), "B", "login-code"));
+    }
+
+    @Test
+    void aMistypedAddressDoesNotLookLikeBrokenMail() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-22T18:00:00Z"));
+        DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults());
+        for (int i = 0; i < 4; i++) {
+            stats.acceptSend("login-code", false, 400, clock.millis());
+        }
+        assertTrue(stats.evaluate().isEmpty());
+        assertEquals(4, stats.buffer().window(clock.millis(), 30).user);
     }
 
     @Test
@@ -158,7 +245,7 @@ class DsLoginStatsTest {
     }
 
     @Test
-    void rulesEAndFWaitThroughStartupGrace() {
+    void rulesEAndFWaitForTheirWholeWindowAfterAStart() {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-22T12:00:00Z"));
         DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults());
         seedWindow(stats, clock.instant(), 7, 6, 0);
@@ -182,7 +269,11 @@ class DsLoginStatsTest {
         stats.accept(system("google", "gp-web"), clock.millis());
         var alerts = stats.evaluate();
         assertTrue(fired(alerts, "E", "all"));
-        assertTrue(fired(alerts, "F", "provider:google"));
+        // Only 6 of the 24 hours are counted so far.
+        assertFalse(fired(alerts, "F", "provider:google"));
+
+        clock.plusHours(18);
+        assertTrue(fired(stats.evaluate(), "F", "provider:google"));
     }
 
     @Test
@@ -191,14 +282,20 @@ class DsLoginStatsTest {
         DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults().withGraceHours(0));
         seedWindow(stats, clock.instant(), 7, 3, 1);
         Instant end = Instant.parse("2026-12-26T20:00:00Z");
+        Set<String> names = new HashSet<>();
         int n = 0;
         while (clock.instant().isBefore(end)) {
             stats.accept(DsLoginClassifier.classify(event("IDENTITY_PROVIDER_LOGIN_ERROR", "cookie_not_found",
                     "gp-web", "google", null)), clock.millis());
+            // No session_code, client_id or tab_id on /login, and no state on /endpoint.
+            stats.accept(DsLoginClassifier.classify(event("IDENTITY_PROVIDER_LOGIN_ERROR", "identity_provider_error",
+                    null, "google", null)), clock.millis());
+            stats.accept(DsLoginClassifier.classify(event("IDENTITY_PROVIDER_LOGIN_ERROR",
+                    "identity_provider_login_failure", null, "google", null)), clock.millis());
             stats.accept(DsLoginClassifier.classify(event("LOGIN_ERROR", "invalid_redirect_uri",
                     "gp-web", null, "https://golem.com/callback")), clock.millis());
             stats.accept(DsLoginClassifier.classify(event("LOGIN_ERROR", "client_not_found",
-                    "not-a-client", null, null)), clock.millis());
+                    "not-a-client-" + n, null, null)), clock.millis());
             stats.accept(DsLoginClassifier.classify(event("LOGIN_ERROR", "invalid_request",
                     "gp-web", null, null)), clock.millis());
             stats.accept(DsLoginClassifier.classify(event("LOGOUT_ERROR", "invalid_redirect_uri",
@@ -209,9 +306,11 @@ class DsLoginStatsTest {
             List<DsLoginAlertRules.Alert> alerts = stats.evaluate();
             assertTrue(alerts.stream().noneMatch(alert -> !alert.recovery()),
                     "unexpected alert at " + clock.instant() + " " + alerts);
+            names.addAll(stats.buffer().clients(clock.millis(), 24 * 60));
             clock.plusMinutes(15);
             n++;
         }
+        assertEquals(Set.of("gp-web", "other", "-"), names);
         DsLoginRingBuffer.Counts day = stats.buffer().window(clock.millis(), 24 * 60);
         assertTrue(day.noise > 0);
         assertEquals(0, day.system);
@@ -222,7 +321,7 @@ class DsLoginStatsTest {
     void emailCodeSendBurstFromDecemberFiresRuleB() {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-22T21:10:00Z"));
         DsLoginStats stats = stats(clock, DsLoginStatsConfig.defaults().withGraceHours(0));
-        stats.acceptSend("login-code", false, 400, clock.millis());
+        stats.acceptSend("login-code", false, 500, clock.millis());
         clock.plusMinutes(2);
         stats.acceptSend("login-code", false, 400, clock.millis());
         clock.plusMinutes(2);

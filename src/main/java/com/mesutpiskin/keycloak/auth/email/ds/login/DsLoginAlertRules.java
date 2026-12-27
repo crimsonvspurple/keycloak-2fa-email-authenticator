@@ -10,7 +10,8 @@ import java.util.Set;
 
 /**
  * Rules A–F with a per-rule cooldown and a recovery message after the
- * condition stays clear. Rules E and F wait through the startup grace.
+ * condition stays clear. The counters start empty, so rules E and F wait until
+ * the process has run for the whole window they look back on.
  */
 public final class DsLoginAlertRules {
 
@@ -22,6 +23,8 @@ public final class DsLoginAlertRules {
         long lastFireMs;
         long clearSinceMs;
     }
+
+    private static final String PROVIDER_SCOPE = "provider:";
 
     private final DsLoginStatsConfig config;
     private final Map<String, State> states = new HashMap<>();
@@ -41,16 +44,30 @@ public final class DsLoginAlertRules {
         evaluateB(now, nowMs, buffer, alerts);
         evaluateC(now, nowMs, buffer, alerts);
         evaluateD(now, nowMs, buffer, baseline, alerts);
-        boolean grace = startedAt != null
-                && nowMs < startedAt.toEpochMilli() + config.startupGraceHours * 3_600_000L;
-        if (!grace) {
+        if (ranFor(config.ruleEWindowHours, startedAt, nowMs)) {
             evaluateE(now, nowMs, buffer, baseline, alerts);
+        }
+        if (ranFor(config.ruleFWindowHours, startedAt, nowMs)) {
             evaluateF(now, nowMs, buffer, baseline, alerts);
-        } else {
-            clearQuiet("E", nowMs, alerts);
-            clearQuiet("F", nowMs, alerts);
         }
         return alerts;
+    }
+
+    private boolean ranFor(int windowHours, Instant startedAt, long nowMs) {
+        long hours = Math.max(config.startupGraceHours, windowHours);
+        return startedAt == null || nowMs >= startedAt.toEpochMilli() + hours * 3_600_000L;
+    }
+
+    /** Providers with an open alert. They need a look after their last event left the window, or it never closes. */
+    private Set<String> firingProviders(String rule) {
+        String prefix = rule + "|" + PROVIDER_SCOPE;
+        Set<String> providers = new HashSet<>();
+        states.forEach((key, state) -> {
+            if (state.firing && key.startsWith(prefix)) {
+                providers.add(key.substring(prefix.length()));
+            }
+        });
+        return providers;
     }
 
     private void evaluateA(Instant now, long nowMs, DsLoginRingBuffer buffer, List<Alert> alerts) {
@@ -58,9 +75,11 @@ public final class DsLoginAlertRules {
         consider("A", "all", all.system >= config.ruleAFails, nowMs, alerts,
                 "Keycloak system login failures: " + all.system + " in " + config.ruleAWindowMin
                         + "m (threshold " + config.ruleAFails + ")");
-        for (String provider : buffer.providers(nowMs, config.ruleAWindowMin)) {
+        Set<String> providers = new HashSet<>(buffer.providers(nowMs, config.ruleAWindowMin));
+        providers.addAll(firingProviders("A"));
+        for (String provider : providers) {
             DsLoginRingBuffer.Counts counts = buffer.window(nowMs, config.ruleAWindowMin, provider, null);
-            consider("A", "provider:" + provider, counts.system >= config.ruleAFails, nowMs, alerts,
+            consider("A", PROVIDER_SCOPE + provider, counts.system >= config.ruleAFails, nowMs, alerts,
                     "Keycloak system login failures for " + provider + ": " + counts.system + " in "
                             + config.ruleAWindowMin + "m (threshold " + config.ruleAFails + ")");
         }
@@ -127,7 +146,8 @@ public final class DsLoginAlertRules {
             List<Alert> alerts) {
         int minutes = config.ruleFWindowHours * 60;
         Set<String> providers = new HashSet<>(buffer.providers(nowMs, minutes));
-        providers.addAll(List.of("password", "google", "apple", "x", "facebook", "linkedin", "dobbersports", "email-code"));
+        providers.addAll(DsLoginClassifier.KNOWN_PROVIDERS);
+        providers.addAll(firingProviders("F"));
         for (String provider : providers) {
             DsLoginRingBuffer.Counts counts = buffer.window(nowMs, minutes, provider, null);
             double avg = baseline.sameWindowAverage(now, config.ruleFWindowHours, "provider", provider, "success");
@@ -136,7 +156,7 @@ public final class DsLoginAlertRules {
                     && (fails >= config.ruleFAttempts || counts.attempts >= config.ruleFAttempts)
                     && !Double.isNaN(avg)
                     && avg >= config.ruleFBaselineSuccess;
-            consider("F", "provider:" + provider, fire, nowMs, alerts,
+            consider("F", PROVIDER_SCOPE + provider, fire, nowMs, alerts,
                     "Keycloak provider " + provider + " silent: 0 successes in " + config.ruleFWindowHours
                             + "h, " + Math.max(fails, counts.attempts) + " failures/attempts, baseline " + fmt(avg));
         }
@@ -169,10 +189,6 @@ public final class DsLoginAlertRules {
             state.clearSinceMs = 0;
             alerts.add(new Alert(rule, scope, "Recovered: " + text, true));
         }
-    }
-
-    private void clearQuiet(String rule, long nowMs, List<Alert> alerts) {
-        // During startup grace, E/F conditions are not evaluated.
     }
 
     private static String pct(double value) {
