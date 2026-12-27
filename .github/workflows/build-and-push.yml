@@ -6,7 +6,7 @@ on:
     tags:
       - 'v*'
     # A workflow-only commit does not change the image. Docs-only pushes
-    # (changelogs, AGENTS.md, markdown, docs/) do not either. A mixed
+    # (AGENTS.md, markdown, docs/) do not either. A mixed
     # push still builds and, on main/master, publishes the image.
     paths-ignore:
       - '.github/**'
@@ -14,7 +14,6 @@ on:
       - '*.md'
       - '**/*.md'
       - 'docs/**'
-      - 'changelogs/**'
 
   # Check the Dockerfile on a pull request. Do not push; a merge to
   # main/master is what publishes the image. Docs-only pull requests skip
@@ -26,7 +25,6 @@ on:
       - '*.md'
       - '**/*.md'
       - 'docs/**'
-      - 'changelogs/**'
 
   workflow_dispatch:
 

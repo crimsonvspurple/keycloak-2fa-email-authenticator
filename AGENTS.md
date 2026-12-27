@@ -10,28 +10,23 @@ push to `main`. Work on a branch and open a **draft** pull request.
 
 ## User-facing changelog
 
-Every user-facing change in `keycloak-2fa-email-authenticator` includes a
-dated fragment at `changelogs/entries/YYYY-MM-DD-<slug>.md`.
+A change that a visitor of the web apps can notice, such as passkeys, social
+sign-in, sign-in codes, or the look of the sign-in pages, gets an entry in
+their public changelog. All entries live in `crimsonvspurple/ds-web`, in
+`changelogs/entries/`, also the one for a change made here: `ds-web`'s build
+reads only that folder, and a site shows an entry only after a `ds-web`
+build. This repository keeps no entries.
 
-Follow `changelogs/README.md` for the fragment format. That is the same
-format `ds-web`'s changelog builder consumes:
-
-- YAML frontmatter with `date: YYYY-MM-DD` (matching the filename) and
-  `apps:` listing one or more of `ds`, `geek`, `gp`, `dn`, or `all`
-- Markdown bullets prefixed strictly with `[New]`, `[Improved]`, `[Fixed]`,
-  or `[Removed]`
-- Public, general-user wording only
-
-Most Keycloak account and sign-in changes use `apps: [all]`. Write a
-fragment for changes a general user would notice, such as passkeys, social
-sign-in, email sign-in codes, or theme and branding. Do not write a
-fragment for internal Keycloak SPI details, formulas, secret configuration,
-or other work a user cannot see.
-
-Commit the fragment in the same pull request as the user-facing change.
+- Open a `ds-web` pull request with the entry, and merge it once the change
+  is live. The pull request here links it.
+- The format and the wording rules are in `changelogs/README.md` of `ds-web`.
+  Most sign-in changes use `apps: [all]`.
+- A provider that is built but switched off in the realm is not live. Its
+  entry waits until it is switched on.
+- Internal SPI details, secret configuration, tests, and CI get no entry.
 
 ## Docs-only CI
 
-A change limited to `changelogs/**`, `AGENTS.md`, `*.md`, and `docs/**`
-does not run the Maven or Docker workflows. A mixed change that also
-touches code, theme, or workflow files still builds.
+A change limited to `AGENTS.md`, `CLAUDE.md`, any `*.md`, and `docs/**` does
+not run the Maven or Docker workflows. A mixed change that also touches
+code, theme, or workflow files still builds.
