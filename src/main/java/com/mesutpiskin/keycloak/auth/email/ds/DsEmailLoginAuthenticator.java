@@ -38,6 +38,8 @@ import com.mesutpiskin.keycloak.auth.email.ds.login.DsLoginStats;
 public class DsEmailLoginAuthenticator implements Authenticator {
 
     static final String STEP = "ds.step";
+    static final String LOGIN_METHOD = "ds_login_method";
+    static final String EMAIL_CODE = "email-code";
     static final String PASSKEY_ACTION = DsPasskeyRegisterFactory.PROVIDER_ID;
     /** Carries the passkey switch from the password page onto the code page. */
     private static final String PASSKEY_NOTE = "ds.passkey";
@@ -139,6 +141,7 @@ public class DsEmailLoginAuthenticator implements Authenticator {
         }
         markEmailVerified(context);
         offerPasskey(context);
+        markEmailCodeLogin(context);
         context.success();
         return true;
     }
@@ -242,6 +245,7 @@ public class DsEmailLoginAuthenticator implements Authenticator {
         markEmailVerified(context);
         offerPasskey(context);
         DsAuthCodes.clear(context);
+        markEmailCodeLogin(context);
         context.success();
     }
 
@@ -373,6 +377,10 @@ public class DsEmailLoginAuthenticator implements Authenticator {
             form.setError(error);
         }
         return form.createForm("ds-login.ftl");
+    }
+
+    static void markEmailCodeLogin(AuthenticationFlowContext context) {
+        context.getEvent().detail(LOGIN_METHOD, EMAIL_CODE);
     }
 
     private static void reportCodeRejected() {

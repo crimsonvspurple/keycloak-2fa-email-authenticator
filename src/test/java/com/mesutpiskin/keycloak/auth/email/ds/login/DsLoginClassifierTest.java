@@ -17,6 +17,10 @@ class DsLoginClassifierTest {
         assertEquals(DsLoginClassifier.Bucket.SUCCESS, classify("LOGIN", null, "gp-web", "google", null).bucket());
         assertEquals("google", classify("LOGIN", null, "gp-web", "google", null).provider());
         assertEquals("password", classify("LOGIN", null, "gp-web", null, null).provider());
+        Event emailCode = login("ds", Map.of("ds_login_method", "email-code"));
+        assertEquals("email-code", DsLoginClassifier.classify(emailCode).provider());
+        Event passwordWins = login("ds", Map.of("identity_provider", "google", "ds_login_method", "email-code"));
+        assertEquals("google", DsLoginClassifier.classify(passwordWins).provider());
         assertEquals("x", classify("LOGIN", null, "geek-web", "twitter", null).provider());
         assertEquals(DsLoginClassifier.Bucket.IGNORE,
                 classify("IDENTITY_PROVIDER_LOGIN", null, "gp-web", "google", null).bucket());
