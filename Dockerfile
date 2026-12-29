@@ -19,10 +19,14 @@ RUN set -eu; \
 
 # Stage 2: Create the Keycloak image.
 # The provider pom compiles against this same Keycloak version.
-# 26.8.3 fixes CVE-2026-127227 (account takeover through identity brokering)
-# and CVE-2026-114461 (WebAuthn passwordless authentication bypass).
+# 26.8.4 fixes 18 security issues, including CVE-2026-118425 (redirect URI
+# domain allowlist bypass), CVE-2026-125652 (client-level mandatory PKCE not
+# applied to authorization codes from login-actions), CVE-2026-133221 (pending
+# required actions bypassed through login-actions/consent), CVE-2026-135768
+# (policy-selected OTP flow accepts password-only SSO), and CVE-2026-133536
+# (disabled client post-logout redirect URIs still respected).
 # The digest is the multi-arch index.
-FROM quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+FROM quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
 
 # Refuse an older base image. 21.0.13.0 still has the HotSpot Base64 intrinsic bug.
 RUN ver="$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java\.runtime\.version *= *//p' | sed 's/[[:space:]]//g')" \
@@ -46,7 +50,7 @@ RUN ver="$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java\.runt
 
 # Copy the provider JAR from the builder stage
 COPY --from=builder /app/target/keycloak-2fa-email-authenticator-*.jar /opt/keycloak/providers/
-# Sign in with Apple. Keycloak 26.8.3 has no built-in Apple broker.
+# Sign in with Apple. Keycloak 26.8.4 has no built-in Apple broker.
 # klausbetz/apple-identity-provider-keycloak 1.17.0, provider id apple.
 # sha256 4091dee2a1ec9e0771bef4bd46005197d86b0a2b1f25198c41738476b1d102bb
 COPY providers/apple-identity-provider-1.17.0.jar /opt/keycloak/providers/apple-identity-provider-1.17.0.jar
