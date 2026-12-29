@@ -5,8 +5,17 @@ WORKDIR /app
 COPY pom.xml .
 COPY src ./src
 
-# Build the project
-RUN mvn clean package -DskipTests
+# Build the project. Retry a transient Maven Central miss; the image build
+# has no local repository cache.
+RUN set -eu; \
+    for attempt in 1 2 3; do \
+      if mvn -B -ntp clean package -DskipTests; then \
+        exit 0; \
+      fi; \
+      echo "Maven build failed (attempt ${attempt})"; \
+      sleep $((attempt * 10)); \
+    done; \
+    exit 1
 
 # Stage 2: Create the Keycloak image.
 # The provider pom compiles against this same Keycloak version.
