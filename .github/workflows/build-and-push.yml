@@ -63,9 +63,28 @@ jobs:
           context: .
           file: ./Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
             DS_THEME_REV=${{ github.sha }}
+
+      - name: Log files are writable by uid 1000
+        if: github.event_name == 'pull_request'
+        run: |
+          IMAGE=$(echo '${{ steps.meta.outputs.tags }}' | head -n1)
+          docker run --rm --user 1000 --entrypoint bash "$IMAGE" -lc '
+            set -euo pipefail
+            test -d /var/log/ds-errors
+            test -w /var/log/ds-errors
+            for f in /var/log/ds-errors/keycloak.errors.log /var/log/ds-errors/keycloak.login-stats.log; do
+              if [ -e "$f" ]; then
+                test -w "$f"
+              else
+                touch "$f"
+              fi
+            done
+            echo "uid 1000 can write the Keycloak log files"
+          '

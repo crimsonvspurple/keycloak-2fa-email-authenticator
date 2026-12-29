@@ -57,9 +57,10 @@ RUN sed -i "s|__DS_THEME_REV__|${DS_THEME_REV}|g" /opt/keycloak/themes/ds/login/
     && chown -R 1000:0 /opt/keycloak/themes/ds \
     && chown 1000:0 /opt/keycloak/conf/quarkus.properties \
     && mkdir -p /var/log/ds-errors \
-    && chown 1000:0 /var/log/ds-errors \
+    && /opt/keycloak/bin/kc.sh build \
+    && chown -R 1000:0 /var/log/ds-errors \
     && chmod 775 /var/log/ds-errors \
-    && /opt/keycloak/bin/kc.sh build
+    && find /var/log/ds-errors -type f -exec chmod 664 {} +
 USER 1000
 
 # Expose the port

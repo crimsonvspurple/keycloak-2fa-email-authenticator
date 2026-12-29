@@ -110,6 +110,10 @@ public final class DsLoginClassifier {
         }
         Map<String, String> details = event.getDetails();
         String provider = details == null ? null : details.get("identity_provider");
+        if (blankToNull(provider) == null && details != null) {
+            // Email-code success is still a LOGIN with no identity_provider.
+            provider = details.get("ds_login_method");
+        }
         String redirect = details == null ? null : first(details, "redirect_uri", "redirect_uri_param");
         return classify(new Input(
                 event.getType().name(),

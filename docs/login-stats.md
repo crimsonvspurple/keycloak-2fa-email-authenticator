@@ -20,7 +20,8 @@ that same listener.
 
 - **Success:** `LOGIN`. A social sign-in is counted once from `LOGIN`.
   `IDENTITY_PROVIDER_LOGIN` is ignored so it is not counted twice. When
-  `identity_provider` is absent the provider is `password`. Otherwise it is
+  `identity_provider` is absent the provider is `password`, unless the login
+  was an email code (`ds_login_method=email-code`). Otherwise it is
   the alias (`google`, `apple`, `x`, `facebook`, `linkedin`, `dobbersports`).
   Only a person who signs in counts. These `LOGIN` events are left out:
   - one with a `grant_type`. It comes from the token endpoint, where a service
