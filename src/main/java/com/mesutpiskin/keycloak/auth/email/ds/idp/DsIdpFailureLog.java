@@ -18,18 +18,29 @@ public final class DsIdpFailureLog {
         return "IdP sign-in failed"
                 + " provider=" + DsIdpSnippets.safeToken(provider, 80)
                 + " realm=" + DsIdpSnippets.safeToken(realm, 80)
-                + " client_id=" + DsIdpSnippets.safeToken(clientId, 80)
+                + " client_id=" + clientToken(clientId)
                 + " stage=" + (stage == null || stage.isBlank() ? DsIdpStages.OTHER : stage)
                 + " upstream_status=" + (upstreamStatus > 0 ? Integer.toString(upstreamStatus) : "-")
                 + " snippet=\"" + (snippet == null ? "" : snippet) + "\"";
     }
 
     public static void log(String provider, String realm, String clientId, String stage, int upstreamStatus, String snippet) {
+        if (DsIdpCall.alreadyWarned()) {
+            return;
+        }
         String message = line(provider, realm, clientId, stage, upstreamStatus, snippet);
         if (upstreamStatus >= 500) {
             LOG.error(message);
         } else {
             LOG.warn(message);
         }
+        DsIdpCall.markWarned();
+    }
+
+    static String clientToken(String clientId) {
+        if (clientId == null || clientId.isBlank() || "-".equals(clientId) || DsIdpClients.NONE.equals(clientId)) {
+            return DsIdpClients.NONE;
+        }
+        return DsIdpSnippets.safeToken(clientId, 80);
     }
 }

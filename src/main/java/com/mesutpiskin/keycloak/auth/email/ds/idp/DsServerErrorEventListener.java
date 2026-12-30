@@ -23,7 +23,7 @@ public final class DsServerErrorEventListener implements EventListenerProvider {
 
     @Override
     public void onEvent(Event event) {
-        DsServerErrorEvents.log(event);
+        DsServerErrorEvents.log(session, event);
         try {
             DsLoginStats.record(event, DsLoginVisit.of(session, event));
         } catch (RuntimeException ignored) {

@@ -4,6 +4,9 @@ import java.util.Set;
 
 import org.jboss.logging.Logger;
 import org.keycloak.events.Event;
+import org.keycloak.models.IdentityProviderModel;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.RealmModel;
 
 /**
  * Decides which Keycloak {@code *_ERROR} events belong in the reviewer file.
@@ -83,19 +86,48 @@ public final class DsServerErrorEvents {
         return "Keycloak server error"
                 + " type=" + DsIdpSnippets.safeToken(type, 80)
                 + " realm=" + DsIdpSnippets.safeToken(realm, 80)
-                + " client_id=" + DsIdpSnippets.safeToken(clientId, 80)
+                + " client_id=" + DsIdpFailureLog.clientToken(clientId)
                 + " error=" + DsIdpSnippets.safeToken(error, 80)
                 + " provider=" + DsIdpSnippets.safeToken(provider, 80)
                 + " user_id=" + safeUser(userId);
     }
 
     public static void log(Event event) {
+        log(null, event);
+    }
+
+    public static void log(KeycloakSession session, Event event) {
         if (event == null || event.getType() == null || !include(event.getType().name(), event.getError())) {
             return;
         }
-        String provider = event.getDetails() == null ? null : event.getDetails().get("identity_provider");
-        LOG.error(line(event.getType().name(), event.getRealmName(), event.getClientId(), event.getError(), provider,
-                event.getUserId()));
+        String type = event.getType().name();
+        String provider = DsIdpClients.provider(session, event);
+        String clientId = DsIdpClients.resolve(session, event);
+        LOG.error(line(type, event.getRealmName(), clientId, event.getError(), provider, event.getUserId()));
+        if (type.startsWith("IDENTITY_PROVIDER") && type.endsWith("_ERROR")) {
+            logIdpFailure(session, event, provider, clientId);
+        }
+    }
+
+    /**
+     * The WARN with stage and upstream detail used to be written only while
+     * restyling the broker response. Error events still arrive when that hook
+     * does not run, so the same line is written here unless the response hook
+     * already did.
+     */
+    private static void logIdpFailure(KeycloakSession session, Event event, String provider, String clientId) {
+        if (session == null || DsBrokerFailures.cookieNoise(session, null)) {
+            return;
+        }
+        RealmModel realm = session.getContext() == null ? null : session.getContext().getRealm();
+        IdentityProviderModel idp = realm == null || provider == null ? null : realm.getIdentityProviderByAlias(provider);
+        DsBrokerFailures.Chosen chosen = DsBrokerFailures.choose(session, idp);
+        String alias = provider == null ? DsBrokerFailures.requestedAlias(session) : provider;
+        String realmName = event.getRealmName();
+        if (realmName == null && realm != null) {
+            realmName = realm.getName();
+        }
+        DsIdpFailureLog.log(alias, realmName, clientId, chosen.stage(), chosen.status(), chosen.snippet());
     }
 
     public static void logAdmin(String operation, String realm, String clientId, String error, String resourcePath) {
@@ -110,7 +142,7 @@ public final class DsServerErrorEvents {
         LOG.error("Keycloak admin error"
                 + " operation=" + DsIdpSnippets.safeToken(operation, 40)
                 + " realm=" + DsIdpSnippets.safeToken(realm, 80)
-                + " client_id=" + DsIdpSnippets.safeToken(clientId, 80)
+                + " client_id=" + DsIdpFailureLog.clientToken(clientId)
                 + " error=" + DsIdpSnippets.safeToken(error, 80)
                 + " resource=" + DsIdpSnippets.safeToken(path.replace('/', '.'), 120));
     }

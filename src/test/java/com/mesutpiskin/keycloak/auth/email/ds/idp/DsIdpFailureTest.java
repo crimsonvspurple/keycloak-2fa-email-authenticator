@@ -199,6 +199,10 @@ class DsIdpFailureTest {
         assertTrue(line.contains("title=Forbidden"));
         assertFalse(line.contains("ya29"));
         assertFalse(line.contains("\n"));
+
+        String missing = DsIdpFailureLog.line("google", "ds", null, "other", 0, "");
+        assertTrue(missing.contains("client_id=none"));
+        assertFalse(missing.contains("client_id=-"));
     }
 
     @Test
@@ -220,6 +224,10 @@ class DsIdpFailureTest {
         assertTrue(line.contains("provider=x"));
         assertTrue(line.contains("user_id=-"));
         assertFalse(line.contains("user@example.com"));
+
+        String missingClient = DsServerErrorEvents.line(
+                "IDENTITY_PROVIDER_LOGIN_ERROR", "ds", null, "identity_provider_login_failure", "google", null);
+        assertTrue(missingClient.contains("client_id=none"));
     }
 
     @Test

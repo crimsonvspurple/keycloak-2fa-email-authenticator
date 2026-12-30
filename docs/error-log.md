@@ -12,8 +12,8 @@ Rotation is by size: 10MB, then five backups (`keycloak.errors.log.1` through `k
 
 Two categories are attached to this file and nowhere else is:
 
-- `com.mesutpiskin.keycloak.auth.email.ds.idp` at WARN and above. One line per social sign-in failure (profile fetch, token exchange, or anything else on the broker callback). The line has the provider alias, realm, client id, stage, upstream HTTP status, and a short snippet. Access tokens, refresh tokens, authorization codes, secrets, and email addresses are removed. A broker URL that is opened without a login session, as crawlers do, is counted as noise and is not written here. A callback with a `code` and a `state` but without the cookie is written: that is a person whose sign-in was lost.
-- `com.mesutpiskin.keycloak.auth.email.ds.errors` at ERROR. Keycloak `*_ERROR` events that are server problems, such as `IDENTITY_PROVIDER_LOGIN_ERROR` or a failed email send. Wrong passwords, expired or invalid codes, cancelled logins, and similar user mistakes are not written here.
+- `com.mesutpiskin.keycloak.auth.email.ds.idp` at WARN and above. One line per social sign-in failure (profile fetch, token exchange, or anything else on the broker callback). The line has the provider alias, realm, client id, stage, upstream HTTP status, and a short snippet. The client is taken from the event, the login session, the broker `client_id` or `client_data`, or the redirect host (`gp-web`, `geek-web`, `dn-web`, `ds-web`). When none of those is present the line says `client_id=none`, which is the usual crawler case. Access tokens, refresh tokens, authorization codes, secrets, cookies, and email addresses are removed. A broker URL that is opened without a login session, as crawlers do, is counted as noise and is not written here. A callback with a `code` and a `state` but without the cookie is written: that is a person whose sign-in was lost. The same WARN is also written from the `ds-server-errors` listener when the broker response hook has not already written it, so a failed callback still records stage and upstream status.
+- `com.mesutpiskin.keycloak.auth.email.ds.errors` at ERROR. Keycloak `*_ERROR` events that are server problems, such as `IDENTITY_PROVIDER_LOGIN_ERROR` or a failed email send. The listener fills `client_id` the same way as the IdP line, including `client_id=none` when the request has no client. It also fills `provider` from the broker URL when Keycloak left `identity_provider` off the event. Wrong passwords, expired or invalid codes, cancelled logins, and similar user mistakes are not written here.
 
 Keycloak's own broker logger can still print an upstream body on stdout. That line is not copied into this file.
 
@@ -27,6 +27,12 @@ A server event looks like this:
 
 ```json
 {"timestamp":"2026-11-22T01:49:12.180+01:00","level":"ERROR","loggerName":"com.mesutpiskin.keycloak.auth.email.ds.errors","message":"Keycloak server error type=IDENTITY_PROVIDER_LOGIN_ERROR realm=ds client_id=gp-web error=identity_provider_login_failure provider=x user_id=8d0c1a2e-4b6f-4c8a-9d1e-2f3a4b5c6d7e"}
+```
+
+A broker callback that Keycloak records without a client looks like this:
+
+```json
+{"timestamp":"2026-12-30T00:15:00.000+01:00","level":"ERROR","loggerName":"com.mesutpiskin.keycloak.auth.email.ds.errors","message":"Keycloak server error type=IDENTITY_PROVIDER_LOGIN_ERROR realm=ds client_id=none error=identity_provider_login_failure provider=google user_id=-"}
 ```
 
 ## Coolify volume

@@ -15,6 +15,15 @@ public final class DsIdpCall {
 
     static final String SESSION_KEY = "ds.idp.upstream";
 
+    /**
+     * Error events are delivered on a second Keycloak session that does not
+     * share request attributes. The outbound hook still runs on the request
+     * thread, so the calls are kept here for that listener as well.
+     */
+    private static final ThreadLocal<List<DsIdpCall>> REQUEST_CALLS = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> WARNED = new ThreadLocal<>();
+    private static final ThreadLocal<KeycloakSession> REQUEST_SESSION = new ThreadLocal<>();
+
     private final String url;
     private final int status;
     private final Charset charset;
@@ -62,6 +71,11 @@ public final class DsIdpCall {
         if (session == null || call == null) {
             return;
         }
+        KeycloakSession owner = REQUEST_SESSION.get();
+        if (owner != null && owner != session) {
+            clearRequest();
+        }
+        REQUEST_SESSION.set(session);
         Object existing = session.getAttribute(SESSION_KEY);
         List<DsIdpCall> calls;
         if (existing instanceof List<?> list) {
@@ -78,10 +92,35 @@ public final class DsIdpCall {
             calls.remove(0);
         }
         calls.add(call);
-        session.setAttribute(SESSION_KEY, List.copyOf(calls));
+        List<DsIdpCall> stored = List.copyOf(calls);
+        session.setAttribute(SESSION_KEY, stored);
+        REQUEST_CALLS.set(stored);
     }
 
     static List<DsIdpCall> recorded(KeycloakSession session) {
+        List<DsIdpCall> fromSession = fromSession(session);
+        if (!fromSession.isEmpty()) {
+            return fromSession;
+        }
+        List<DsIdpCall> fromRequest = REQUEST_CALLS.get();
+        return fromRequest == null ? List.of() : fromRequest;
+    }
+
+    static void markWarned() {
+        WARNED.set(Boolean.TRUE);
+    }
+
+    static boolean alreadyWarned() {
+        return Boolean.TRUE.equals(WARNED.get());
+    }
+
+    static void clearRequest() {
+        REQUEST_CALLS.remove();
+        WARNED.remove();
+        REQUEST_SESSION.remove();
+    }
+
+    private static List<DsIdpCall> fromSession(KeycloakSession session) {
         if (session == null) {
             return List.of();
         }

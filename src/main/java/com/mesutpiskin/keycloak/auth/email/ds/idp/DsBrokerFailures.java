@@ -88,7 +88,7 @@ public final class DsBrokerFailures {
         RealmModel realm = realm(session, target.realm());
         IdentityProviderModel provider = realm == null ? null : realm.getIdentityProviderByAlias(target.alias());
         Chosen chosen = choose(session, provider);
-        String clientId = clientId(session);
+        String clientId = DsIdpClients.resolve(session, null);
         if (!cookieNoise(session, entity)) {
             DsIdpFailureLog.log(target.alias(), target.realm(), clientId, chosen.stage(), chosen.status(), chosen.snippet());
         }
@@ -106,17 +106,6 @@ public final class DsBrokerFailures {
             return current;
         }
         return session.realms().getRealmByName(name);
-    }
-
-    private static String clientId(KeycloakSession session) {
-        AuthenticationSessionModel auth = session.getContext().getAuthenticationSession();
-        if (auth != null && auth.getClient() != null) {
-            return auth.getClient().getClientId();
-        }
-        if (session.getContext().getClient() != null) {
-            return session.getContext().getClient().getClientId();
-        }
-        return "-";
     }
 
     /** The provider alias in the URL of this request, or null when it is not a broker URL. */
@@ -185,7 +174,7 @@ public final class DsBrokerFailures {
         return false;
     }
 
-    private static Chosen choose(KeycloakSession session, IdentityProviderModel provider) {
+    static Chosen choose(KeycloakSession session, IdentityProviderModel provider) {
         List<DsIdpCall> calls = DsIdpCall.recorded(session);
         if (calls.isEmpty()) {
             return new Chosen(DsIdpStages.OTHER, 0, "");
@@ -256,7 +245,7 @@ public final class DsBrokerFailures {
         void replace(int status, String html);
     }
 
-    private record Chosen(String stage, int status, String snippet) {
+    record Chosen(String stage, int status, String snippet) {
     }
 
 }
