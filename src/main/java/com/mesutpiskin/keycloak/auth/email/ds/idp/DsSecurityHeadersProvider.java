@@ -48,6 +48,9 @@ public final class DsSecurityHeadersProvider extends DefaultSecurityHeadersProvi
             });
         } catch (RuntimeException ex) {
             // Security headers still have to be written when restyling fails.
+            DsIdpFailureLog.LOG.warn("IdP failure hook failed");
+        } finally {
+            DsIdpCall.clearRequest();
         }
     }
 }
